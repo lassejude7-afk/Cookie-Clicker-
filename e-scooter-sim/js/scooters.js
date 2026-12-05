@@ -16,7 +16,7 @@ function S(o) {
   });
 }
 
-export const BRANDS = ['Xiaomi', 'Segway', 'Kukirin', 'Joyor', 'NIU', 'Hiboy', 'Navee', 'Apollo', 'Vsett', 'Kaabo', 'Dualtron', 'Inokim', 'Unagi'];
+export const BRANDS = ['Xiaomi', 'Segway', 'Kukirin', 'Joyor', 'NIU', 'Hiboy', 'Navee', 'Apollo', 'Vsett', 'Kaabo', 'Dualtron', 'Inokim', 'Unagi', 'Teverun', 'Nami', 'Inmotion', 'Zero', 'Egret', 'SoFlow', 'ePowerFun', 'Gotrax', 'Mercane'];
 
 export const SCOOTERS = [
   // ---------- Xiaomi ----------
@@ -104,6 +104,55 @@ export const SCOOTERS = [
   S({ id: 'unagi-one', brand: 'Unagi', name: 'Model One', price: 5000, vmax: 32, accel: 3.4, range: 25, wheelR: 0.12, wheelbase: 0.86,
     colors: { frame: 0xf0f0ee, accent: 0x7cc8ff, deck: 0x2a2a2a, rim: 0xdedede, text: '#4aa8e8', caliper: 0xaaaaaa }, style: { stem: 'square', light: 'stem' },
     desc: 'Minimalistisch, Carbon-Lenksäule, Dual-Motor.' }),
+  // ---------- Weitere Modelle ----------
+  S({ id: 'xiaomi-5pro', brand: 'Xiaomi', name: 'Electric Scooter 5 Pro', price: 6500, vmax: 25, accel: 3.4, range: 60, wheelR: 0.15, wheelbase: 0.96, deckH: 0.18, stemH: 1.2, barW: 0.54,
+    colors: { frame: 0x2b2d31, accent: 0x7d8288, text: '#ffffff', caliper: 0xd63030 }, style: { hood: true, fork: 'susp', turn: true, deck: 'wide' },
+    desc: 'Neue Generation mit Federung vorne und Blinkern.' }),
+  S({ id: 'segway-f2pro', brand: 'Segway', name: 'Ninebot F2 Pro', price: 2800, vmax: 25, accel: 3.0, range: 55, wheelR: 0.14, wheelbase: 0.92, deckH: 0.17, stemH: 1.18,
+    colors: { frame: 0x303338, accent: 0xe8e8e8, text: '#ffffff', caliper: 0x666666 }, style: { light: 'low', turn: true, hood: true },
+    desc: 'Pendler mit Blinkern und Front-Federung.' }),
+  S({ id: 'segway-zt3', brand: 'Segway', name: 'Ninebot ZT3 Pro', price: 11000, vmax: 30, accel: 3.8, range: 70, wheelR: 0.165, wheelbase: 1.0, deckH: 0.21, stemH: 1.22, barW: 0.6, wheelieBonus: 1.3,
+    colors: { frame: 0x26292d, accent: 0x6fbf3a, text: '#8fe05a', caliper: 0x6fbf3a }, style: { tire: 'offroad', fork: 'susp', rear: 'swingarm', deck: 'wide', light: 'ring', turn: true },
+    desc: 'Allrad-Gefühl: Offroad-Reifen, voll gefedert.' }),
+  S({ id: 'segway-gt3', brand: 'Segway', name: 'SuperScooter GT3 Pro', price: 95000, vmax: 80, accel: 7.6, range: 100, wheelR: 0.18, wheelbase: 1.16, deckH: 0.25, stemH: 1.27, barW: 0.66, wheelieBonus: 2.2,
+    colors: { frame: 0x0c0d10, accent: 0x00c2ff, text: '#2fd0ff', caliper: 0x00c2ff }, style: { stem: 'square', deck: 'chunky', fork: 'dualCrown', rear: 'swingarm', light: 'ring', turn: true, led: 0x00c2ff },
+    desc: 'Flaggschiff mit Lenkungsdämpfer und Lichtband.' }),
+  S({ id: 'kukirin-g3pro', brand: 'Kukirin', name: 'G3 Pro', price: 22000, vmax: 55, accel: 5.4, range: 65, wheelR: 0.16, wheelbase: 1.06, deckH: 0.22, stemH: 1.24, barW: 0.62, wheelieBonus: 1.6,
+    colors: { frame: 0x171717, accent: 0xff7a00, text: '#ff8a1a', caliper: 0xff7a00 }, style: { stem: 'thick', deck: 'chunky', fork: 'susp', rear: 'swingarm', light: 'dual', turn: true, tire: 'offroad' },
+    desc: 'Dual-Motor, Offroad-Reifen, unschlagbarer Preis.' }),
+  S({ id: 'joyor-y8s', brand: 'Joyor', name: 'Y8-S', price: 8000, vmax: 45, accel: 4.2, range: 70, wheelR: 0.15, wheelbase: 1.0, deckH: 0.2, stemH: 1.22, barW: 0.58, wheelieBonus: 1.3,
+    colors: { frame: 0x1b1c1f, accent: 0xe02b2b, text: '#ff3b3b', caliper: 0xe02b2b }, style: { stem: 'square', fork: 'susp', rear: 'spring', light: 'stem', turn: true },
+    desc: 'Sportlicher Joyor mit Federung rundum.' }),
+  S({ id: 'teverun-fighter', brand: 'Teverun', name: 'Fighter Supreme', price: 180000, vmax: 100, accel: 8.6, range: 120, wheelR: 0.19, wheelbase: 1.2, deckH: 0.27, stemH: 1.29, barW: 0.7, wheelieBonus: 2.7,
+    colors: { frame: 0x111111, accent: 0x9b5cff, text: '#b07dff', caliper: 0x9b5cff }, style: { stem: 'thick', deck: 'chunky', fork: 'dualCrown', rear: 'swingarm', light: 'ring', turn: true, led: 0x9b5cff },
+    desc: 'Hyper-Scooter mit 4 Motoren-Feeling.' }),
+  S({ id: 'nami-burne', brand: 'Nami', name: 'Burn-E 2 Max', price: 200000, vmax: 100, accel: 8.4, range: 150, wheelR: 0.2, wheelbase: 1.22, deckH: 0.28, stemH: 1.3, barW: 0.7, wheelieBonus: 2.8,
+    colors: { frame: 0x1a1a1a, accent: 0x3ddc84, text: '#3ddc84', caliper: 0x3ddc84 }, style: { stem: 'thick', deck: 'chunky', fork: 'dualCrown', rear: 'swingarm', tire: 'offroad', light: 'dual', turn: true, led: 0x3ddc84 },
+    desc: 'Riesen-Akku, Hydraulik-Federung, Reichweiten-König.' }),
+  S({ id: 'inmotion-rs', brand: 'Inmotion', name: 'RS', price: 110000, vmax: 90, accel: 8.0, range: 110, wheelR: 0.18, wheelbase: 1.16, deckH: 0.25, stemH: 1.27, barW: 0.66, wheelieBonus: 2.2,
+    colors: { frame: 0x2a2c30, accent: 0xff3d3d, text: '#ff4d4d', caliper: 0xff3d3d }, style: { stem: 'square', deck: 'chunky', fork: 'dualCrown', rear: 'swingarm', light: 'ring', turn: true },
+    desc: 'Futuristisches Design, extreme Power.' }),
+  S({ id: 'inmotion-air', brand: 'Inmotion', name: 'Air Pro', price: 3200, vmax: 25, accel: 2.9, range: 40, wheelR: 0.13,
+    colors: { frame: 0xdcdcdc, accent: 0x333333, deck: 0x222222, rim: 0x333333, text: '#333333', caliper: 0x333333 }, style: { stem: 'square', hood: true, light: 'ring' },
+    desc: 'Federleicht und elegant für die Stadt.' }),
+  S({ id: 'zero-10x', brand: 'Zero', name: '10X', price: 26000, vmax: 65, accel: 6.0, range: 70, wheelR: 0.17, wheelbase: 1.1, deckH: 0.23, stemH: 1.25, barW: 0.62, wheelieBonus: 1.7,
+    colors: { frame: 0x121212, accent: 0xffffff, text: '#ffffff', caliper: 0xcccccc }, style: { stem: 'thick', deck: 'chunky', fork: 'dualCrown', rear: 'swingarm', light: 'dual', turn: true },
+    desc: 'Robuster Klassiker der Performance-Klasse.' }),
+  S({ id: 'egret-pro', brand: 'Egret', name: 'Pro', price: 7000, vmax: 25, accel: 3.2, range: 60, wheelR: 0.15, wheelbase: 0.98, deckH: 0.19, stemH: 1.2, barW: 0.55,
+    colors: { frame: 0x1d2a3a, accent: 0xff6a00, text: '#ff7a1a', caliper: 0xff6a00 }, style: { stem: 'square', deck: 'wide', fork: 'susp', light: 'stem', turn: true },
+    desc: 'Deutscher Premium-Pendler aus Hamburg.' }),
+  S({ id: 'soflow-so4', brand: 'SoFlow', name: 'SO4 Pro', price: 1500, vmax: 20, accel: 2.6, range: 35, wheelR: 0.13,
+    colors: { frame: 0x202224, accent: 0x00b3a6, text: '#1fd6c8', caliper: 0x00b3a6 }, style: { hood: true },
+    desc: 'Mit Straßenzulassung – brav und solide.' }),
+  S({ id: 'epf-2', brand: 'ePowerFun', name: 'ePF-2 XT', price: 4200, vmax: 20, accel: 3.0, range: 60, wheelR: 0.14, wheelbase: 0.95, deckH: 0.18, stemH: 1.2,
+    colors: { frame: 0x232527, accent: 0x9ccc3c, text: '#a8e04a', caliper: 0x9ccc3c }, style: { deck: 'wide', light: 'low', turn: true },
+    desc: 'Großer Akku, Hydraulikbremse.' }),
+  S({ id: 'gotrax-gx2', brand: 'Gotrax', name: 'GX2', price: 9500, vmax: 45, accel: 4.6, range: 55, wheelR: 0.15, wheelbase: 1.0, deckH: 0.2, stemH: 1.22, barW: 0.6, wheelieBonus: 1.3,
+    colors: { frame: 0x181818, accent: 0xffcc00, text: '#ffd21a', caliper: 0xffcc00 }, style: { fork: 'susp', rear: 'swingarm', deck: 'wide', light: 'dual' },
+    desc: 'Amerikanischer Dual-Motor-Spaß.' }),
+  S({ id: 'mercane-mx60', brand: 'Mercane', name: 'MX60', price: 16000, vmax: 55, accel: 5.2, range: 60, wheelR: 0.16, wheelbase: 1.06, deckH: 0.22, stemH: 1.24, barW: 0.6, wheelieBonus: 1.5,
+    colors: { frame: 0x2a2a2a, accent: 0xff4f9a, text: '#ff5fa8', caliper: 0xff4f9a }, style: { stem: 'square', deck: 'chunky', fork: 'susp', rear: 'swingarm', light: 'ring', turn: true, led: 0xff4f9a },
+    desc: 'Belgisches Design, sehr komfortabel.' }),
 ];
 
 // ---------- Texturen ----------
@@ -239,10 +288,29 @@ export function buildScooter(spec) {
     tail: new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1010, emissiveIntensity: 1.5 }),
     turn: new THREE.MeshStandardMaterial({ color: 0x664000, emissive: 0xff9a00, emissiveIntensity: 1.2 }),
     reflector: new THREE.MeshStandardMaterial({ color: 0xff7a00, roughness: 0.2, metalness: 0.3, emissive: 0x401800 }),
-    screen: new THREE.MeshStandardMaterial({ color: 0x050a10, emissive: 0x3aa0ff, emissiveIntensity: 0.7, roughness: 0.15 }),
+    screen: null,
     grip: new THREE.MeshStandardMaterial({ map: gripTapeTexture(), roughness: 1 }),
   };
   const sh = (m) => { m.castShadow = true; m.receiveShadow = true; return m; };
+  // Display mit Tacho (Canvas-Textur)
+  const dc = document.createElement('canvas'); dc.width = 128; dc.height = 80;
+  const dctx = dc.getContext('2d');
+  const dtex = new THREE.CanvasTexture(dc); dtex.colorSpace = THREE.SRGBColorSpace;
+  mats.screen = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: dtex, emissiveIntensity: 1.1, roughness: 0.1 });
+  let lastShown = '';
+  const updateDisplay = (kmh, bat) => {
+    const key = Math.round(kmh) + '|' + Math.round(bat * 10);
+    if (key === lastShown) return;
+    lastShown = key;
+    dctx.fillStyle = '#02060a'; dctx.fillRect(0, 0, 128, 80);
+    dctx.fillStyle = '#e8f6ff'; dctx.font = 'bold 44px Arial'; dctx.textAlign = 'center';
+    dctx.fillText(String(Math.round(kmh)), 64, 46);
+    dctx.font = 'bold 13px Arial'; dctx.fillStyle = '#7fc8ff'; dctx.fillText('km/h', 64, 62);
+    dctx.fillStyle = '#333'; dctx.fillRect(24, 68, 80, 7);
+    dctx.fillStyle = bat > 0.2 ? '#3ddc84' : '#ff4d4d'; dctx.fillRect(24, 68, 80 * bat, 7);
+    dtex.needsUpdate = true;
+  };
+  updateDisplay(0, 1);
 
   const R = spec.wheelR, wb = spec.wheelbase, dH = spec.deckH;
   const root = new THREE.Group();
@@ -447,9 +515,9 @@ export function buildScooter(spec) {
   bell.position.set(spec.barW / 2 - 0.17, barY + 0.012, 0); steer.add(bell);
   // Display
   const disp = sh(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.022, 0.07), mats.plastic));
-  disp.position.set(0, barY + 0.025, -0.01); disp.rotation.x = 0.35; steer.add(disp);
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.045), mats.screen);
-  scr.rotation.x = -Math.PI / 2 + 0.35; scr.position.set(0, barY + 0.038, -0.006); steer.add(scr);
+  disp.position.set(0, barY + 0.025, -0.01); disp.rotation.x = -0.35; steer.add(disp);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.05), mats.screen);
+  scr.rotation.set(-Math.PI / 2 - 0.35, 0, Math.PI); scr.position.set(0, barY + 0.0365, -0.0145); steer.add(scr);
 
   // ---------- Hals: Trittbrett -> Lenkkopf ----------
   const axisDir = V(0, Math.cos(rake), -Math.sin(rake));
@@ -467,7 +535,7 @@ export function buildScooter(spec) {
 
   return {
     group: root, steer, frontWheel, rearWheel, grips, mats, spec,
-    deckTop: dH + 0.015, deckCenterZ: deckMid,
+    deckTop: dH + 0.015, deckCenterZ: deckMid, updateDisplay,
     lampWorldAnchor: lampAnchor,
   };
 }

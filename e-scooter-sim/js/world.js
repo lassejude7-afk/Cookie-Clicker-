@@ -221,7 +221,7 @@ export class World {
     const grassMat = new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1 });
     const concMat = new THREE.MeshStandardMaterial({ map: concreteTexture(), roughness: 0.85 });
 
-    const facadeMats = FACADES.map(f => {
+    const facadeMats = this.facadeMats = FACADES.map(f => {
       const t = facadeTextures(f);
       return new THREE.MeshStandardMaterial({ map: t.map, roughnessMap: t.rough, roughness: 1, metalness: 0.05, emissiveMap: t.emissive, emissive: 0xffffff, emissiveIntensity: 0.35 });
     });
@@ -346,6 +346,7 @@ export class World {
     this.buildShopFronts();
     this.buildTrees(treeSpots);
     this.buildLamps(lampSpots);
+    this.buildStreetFurniture();
     this.addStation(-2 * P + 9, 9);
     this.addStation(9, -P + 9.5);
   }
@@ -362,7 +363,7 @@ export class World {
         g2.translate(cx + s * (w / 2 + 0.12), CURB_H + 1.6, cz); geos.push(g2);
       }
     }
-    const m = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ color: 0x1a2630, roughness: 0.05, metalness: 0.6, emissive: 0x332211, emissiveIntensity: 0.6 }));
+    const m = new THREE.Mesh(mergeGeometries(geos), this.shopMat = new THREE.MeshStandardMaterial({ color: 0x1a2630, roughness: 0.05, metalness: 0.6, emissive: 0x332211, emissiveIntensity: 0.6 }));
     this.scene.add(m);
   }
 
@@ -439,6 +440,68 @@ export class World {
     this.scene.add(trunk, crown);
   }
 
+  buildStreetFurniture() {
+    const metal = new THREE.MeshStandardMaterial({ color: 0x2d3236, roughness: 0.45, metalness: 0.8 });
+    const housing = new THREE.MeshStandardMaterial({ color: 0x1b1d1f, roughness: 0.6 });
+    this.signalMats = {
+      red: new THREE.MeshStandardMaterial({ color: 0x300000, emissive: 0xff2010, emissiveIntensity: 0 }),
+      yellow: new THREE.MeshStandardMaterial({ color: 0x302000, emissive: 0xffaa00, emissiveIntensity: 0 }),
+      green: new THREE.MeshStandardMaterial({ color: 0x002010, emissive: 0x20ff70, emissiveIntensity: 0 }),
+    };
+    const poles = [], boxes = [], reds = [], yellows = [], greens = [];
+    // Ampeln an jeder Kreuzung (4 Ecken), Phasen je Achse
+    this.signalPhase = 0;
+    for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) {
+      for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        const x = i * P + sx * (ROAD_HALF + 0.7), z = j * P + sz * (ROAD_HALF + 0.7);
+        poles.push(new THREE.CylinderGeometry(0.06, 0.07, 3.4, 8).translate(x, CURB_H + 1.7, z));
+        const bx = new THREE.BoxGeometry(0.3, 0.85, 0.25).translate(x, CURB_H + 3.0, z);
+        boxes.push(bx);
+        // Lichter zeigen in Richtung Straße (beide Achsen)
+        const lamp = (dy, arr, ax, az) => { const g = new THREE.CircleGeometry(0.09, 12); if (ax) g.rotateY(ax > 0 ? Math.PI / 2 : -Math.PI / 2); else if (az < 0) g.rotateY(Math.PI); g.translate(x + ax * 0.16, CURB_H + 3.0 + dy, z + az * 0.13); arr.push(g); };
+        lamp(0.26, reds, 0, -sz); lamp(0, yellows, 0, -sz); lamp(-0.26, greens, 0, -sz);
+        this.circles.push({ x, z, r: 0.12 });
+      }
+    }
+    const add = (geos, mat, shadow = true) => { const mesh = new THREE.Mesh(mergeGeometries(geos), mat); mesh.castShadow = shadow; this.scene.add(mesh); return mesh; };
+    add(poles, metal); add(boxes, housing);
+    add(reds, this.signalMats.red, false); add(yellows, this.signalMats.yellow, false); add(greens, this.signalMats.green, false);
+
+    // Bänke, Mülleimer, Poller, Bushaltestellen
+    const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a35, roughness: 0.8 });
+    const benchW = [], benchM = [], bins = [], bollards = [];
+    for (let i = -N; i < N; i++) for (let j = -N; j < N; j++) {
+      const t = this.blockType(i, j);
+      const x0 = i * P + ROAD_HALF, z0 = j * P + ROAD_HALF, size = P - 2 * ROAD_HALF;
+      for (let k = 0; k < 2; k++) {
+        const bx = x0 + 14 + rand() * (size - 28), bz = z0 + 3.4;
+        benchW.push(new THREE.BoxGeometry(1.8, 0.06, 0.45).translate(bx, CURB_H + 0.45, bz));
+        benchW.push(new THREE.BoxGeometry(1.8, 0.4, 0.06).translate(bx, CURB_H + 0.7, bz + 0.22));
+        for (const s of [-0.8, 0.8]) benchM.push(new THREE.BoxGeometry(0.06, 0.45, 0.45).translate(bx + s, CURB_H + 0.22, bz));
+        this.colliders.push({ minX: bx - 0.9, maxX: bx + 0.9, minZ: bz - 0.25, maxZ: bz + 0.28 });
+        const tx = x0 + 6 + rand() * (size - 12), tz = z0 + size - 1.3;
+        bins.push(new THREE.CylinderGeometry(0.28, 0.24, 0.9, 12).translate(tx, CURB_H + 0.45, tz));
+        this.circles.push({ x: tx, z: tz, r: 0.3 });
+      }
+      if (t === 'plaza' || t === 'park') {
+        for (let k = 0; k < 8; k++) {
+          const bx = x0 + 10 + k * 8, bz = z0 + 0.6;
+          bollards.push(new THREE.CylinderGeometry(0.09, 0.1, 0.9, 10).translate(bx, CURB_H + 0.45, bz));
+        }
+      }
+    }
+    add(benchW, wood); add(benchM, metal);
+    add(bins, new THREE.MeshStandardMaterial({ color: 0x2f6b3a, roughness: 0.6, metalness: 0.3 }));
+    if (bollards.length) add(bollards, new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.35, metalness: 0.8 }));
+  }
+
+  // Ampelphasen (nur Optik): Achse X grün, dann Z grün
+  updateSignals(t) {
+    const cyc = t % 20;
+    const ph = cyc < 8 ? 'green' : cyc < 10 ? 'yellow' : 'red';
+    for (const [k, m] of Object.entries(this.signalMats)) m.emissiveIntensity = k === ph ? 3 : 0.05;
+  }
+
   buildLamps(spots) {
     const n = spots.length;
     const poleG = mergeGeometries([
@@ -448,7 +511,7 @@ export class World {
     ]);
     const pole = new THREE.InstancedMesh(poleG, new THREE.MeshStandardMaterial({ color: 0x3b4045, roughness: 0.5, metalness: 0.7 }), n);
     const bulbG = new THREE.BoxGeometry(0.28, 0.03, 0.5).translate(0, 6.28, 1.5);
-    const bulb = new THREE.InstancedMesh(bulbG, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffd9a0, emissiveIntensity: 2.2 }), n);
+    const bulb = new THREE.InstancedMesh(bulbG, this.lampMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffd9a0, emissiveIntensity: 2.2 }), n);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion();
     spots.forEach(([x, z, rot], i) => {
       // Arm zeigt Richtung Straße
@@ -459,6 +522,21 @@ export class World {
     });
     pole.castShadow = true;
     this.scene.add(pole, bulb);
+    // Lichtkegel auf dem Boden (nachts sichtbar)
+    const lc = document.createElement('canvas'); lc.width = lc.height = 128;
+    const lg = lc.getContext('2d');
+    const grd = lg.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grd.addColorStop(0, 'rgba(255,214,150,1)'); grd.addColorStop(0.4, 'rgba(255,190,120,0.45)'); grd.addColorStop(1, 'rgba(255,180,100,0)');
+    lg.fillStyle = grd; lg.fillRect(0, 0, 128, 128);
+    const lt = new THREE.CanvasTexture(lc);
+    this.poolMat = new THREE.MeshBasicMaterial({ map: lt, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4 });
+    const poolG = new THREE.PlaneGeometry(13, 13); poolG.rotateX(-Math.PI / 2); poolG.translate(0, 0.05, 1.5);
+    const pools = new THREE.InstancedMesh(poolG, this.poolMat, n);
+    const m2 = new THREE.Matrix4(), q2 = new THREE.Quaternion();
+    spots.forEach(([x, z, rot], i) => { q2.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot); m2.compose(new THREE.Vector3(x, 0, z), q2, new THREE.Vector3(1, 1, 1)); pools.setMatrixAt(i, m2); });
+    pools.renderOrder = 2; pools.visible = false;
+    this.pools = pools;
+    this.scene.add(pools);
   }
 
   addRamp(x, z, dirAngle, len, width, h, kind, mat) {

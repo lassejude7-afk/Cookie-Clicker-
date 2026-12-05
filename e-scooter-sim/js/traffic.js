@@ -41,7 +41,7 @@ const TYPES = [
   },
 ];
 
-function buildCar(color) {
+export function buildCar(color) {
   const t = TYPES[Math.floor(rand() * TYPES.length)];
   const g = new THREE.Group();
   const paint = new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08 });
@@ -107,20 +107,65 @@ function buildCar(color) {
     const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.11), plateM);
     pl.position.set(0, 0.45, s * (t.len / 2 + 0.085)); if (s < 0) pl.rotation.y = Math.PI; g.add(pl);
   }
-  return { group: g, wheels, len: t.len, width: t.w };
+  g.userData.headMat = head;
+  return { group: g, wheels, len: t.len, width: t.w, headMat: head };
+}
+
+// Lichtkegel-Textur für Scheinwerfer
+let _beamTex;
+function beamTexture() {
+  if (_beamTex) return _beamTex;
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 128, 0, 0);
+  grd.addColorStop(0, 'rgba(255,240,200,0.9)'); grd.addColorStop(1, 'rgba(255,240,200,0)');
+  g.fillStyle = grd;
+  g.beginPath(); g.moveTo(26, 128); g.lineTo(38, 128); g.lineTo(64, 0); g.lineTo(0, 0); g.closePath(); g.fill();
+  return (_beamTex = new THREE.CanvasTexture(c));
 }
 
 export class Traffic {
-  constructor(scene, count = 22) {
+  constructor(scene, count = 22, world = null) {
     this.scene = scene;
     this.cars = [];
+    this.beamMat = new THREE.MeshBasicMaterial({ map: beamTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 });
     for (let i = 0; i < count; i++) this.spawnCar();
+    if (world) this.addParkedCars(world);
+    this.setNight(false);
+  }
+
+  addParkedCars(world) {
+    // Parkende Autos am Straßenrand (mit Kollision)
+    for (let k = -N; k <= N; k++) for (let seg = -N; seg < N; seg++) {
+      for (const side of [-1, 1]) for (const axisX of [true, false]) {
+        if (rand() > 0.45) continue;
+        const along = seg * P + ROAD_HALF + 8 + rand() * (P - 2 * ROAD_HALF - 16);
+        const lat = k * P + side * 5.75;
+        const car = buildCar(CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)]);
+        const dir = side * (axisX ? 1 : -1);
+        if (axisX) { car.group.position.set(along, 0, lat); car.group.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
+        else { car.group.position.set(lat, 0, along); car.group.rotation.y = dir > 0 ? 0 : Math.PI; }
+        car.headMat.emissiveIntensity = 0;
+        this.scene.add(car.group);
+        const hl = car.len / 2, hw = car.width / 2;
+        if (axisX) world.colliders.push({ minX: along - hl, maxX: along + hl, minZ: lat - hw, maxZ: lat + hw });
+        else world.colliders.push({ minX: lat - hw, maxX: lat + hw, minZ: along - hl, maxZ: along + hl });
+      }
+    }
+  }
+
+  setNight(on) {
+    this.beamMat.opacity = on ? 0.5 : 0;
+    for (const c of this.cars) { c.beam.visible = on; c.headMat.emissiveIntensity = on ? 6 : 1.5; }
   }
 
   spawnCar() {
     const col = CAR_COLORS[Math.floor(rand() * CAR_COLORS.length)];
     const car = buildCar(col);
     this.scene.add(car.group);
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(5, 14), this.beamMat);
+    beam.rotation.set(-Math.PI / 2, 0, Math.PI); beam.position.set(0, 0.06, car.len / 2 + 7); beam.renderOrder = 2;
+    car.group.add(beam); car.beam = beam;
     const axisX = rand() < 0.5;
     const k = Math.floor(rand() * (2 * N + 1)) - N;
     const seg = Math.floor(rand() * (2 * N)) - N; // Segment zwischen seg und seg+1

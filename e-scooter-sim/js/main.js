@@ -12,6 +12,7 @@ import { SCOOTERS, BRANDS, buildScooter } from './scooters.js';
 import { Human } from './human.js';
 import { Traffic, Pedestrians } from './traffic.js';
 import { Sound } from './audio.js';
+import { Multiplayer } from './multiplayer.js';
 
 // ---------- Konstanten ----------
 const MONEY_PER_M = 1.5;      // € pro gefahrenem Meter
@@ -20,7 +21,9 @@ const $ = (id) => document.getElementById(id);
 const fmt = (v) => '€' + v.toLocaleString('de-DE', { minimumFractionDigits: v >= 10000 ? 0 : 2, maximumFractionDigits: v >= 10000 ? 0 : 2 });
 
 // ---------- Spielstand ----------
-const save = Object.assign({ money: 0, owned: ['xiaomi-4lite'], selected: 'xiaomi-4lite', battery: 1, bestWheelie: 0, totalDist: 0 },
+const PLAYER_COLORS = ['#ff4d4d', '#ffd23d', '#3ddc84', '#3dc3ff', '#b07dff', '#ff7ac8', '#ff8a1a', '#7dffea'];
+const save = Object.assign({ money: 0, owned: ['xiaomi-4lite'], selected: 'xiaomi-4lite', battery: 1, bestWheelie: 0, totalDist: 0,
+  name: 'Fahrer' + Math.floor(100 + Math.random() * 900), color: PLAYER_COLORS[Math.floor(Math.random() * PLAYER_COLORS.length)] },
   (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); } catch { return {}; } })());
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* kein Speicher verfügbar */ } };
 setInterval(persist, 3000);
@@ -57,7 +60,8 @@ Object.keys(su).forEach(k => { if (sky2.material.uniforms[k]) sky2.material.unif
 envScene.add(sky2);
 const groundDisk = new THREE.Mesh(new THREE.CircleGeometry(5000, 16), new THREE.MeshBasicMaterial({ color: 0x4a4a48 }));
 groundDisk.rotation.x = -Math.PI / 2; groundDisk.position.y = -2; envScene.add(groundDisk);
-scene.environment = pmrem.fromScene(envScene, 0.02).texture;
+let envRT = pmrem.fromScene(envScene, 0.02);
+scene.environment = envRT.texture;
 scene.environmentIntensity = 0.8;
 scene.fog = new THREE.Fog(0xcfd6dc, 120, 820);
 
@@ -130,9 +134,22 @@ addEventListener('resize', () => {
 
 // ---------- Welt ----------
 const world = new World(scene);
-const traffic = new Traffic(scene, 24);
+const traffic = new Traffic(scene, 24, world);
 const peds = new Pedestrians(scene, world, 28);
 const sound = new Sound();
+const mp = new Multiplayer(scene);
+
+// Sterne (nachts)
+const stars = (() => {
+  const n = 2500, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const v = new THREE.Vector3().randomDirection(); v.y = Math.abs(v.y) * 0.9 + 0.08; v.normalize().multiplyScalar(2500);
+    pos.set([v.x, v.y, v.z], i * 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.9 }));
+  p.visible = false; scene.add(p); return p;
+})();
 
 // ---------- Geld zum Einsammeln ----------
 const pickups = [];
@@ -205,10 +222,20 @@ const player = {
 };
 player.root.add(player.leanG); player.leanG.add(player.pitchPivot); player.pitchPivot.add(player.body);
 scene.add(player.root);
-const rider = new Human({ skin: 0xe0ac87, hair: 0x3a2618, shirt: 0x23272e, pants: 0x2c3e5c, shoes: 0xf0f0f0, helmet: 0x1c1c1e, female: false });
+const rider = new Human({ skin: 0xe0ac87, hair: 0x3a2618, shirt: 0x23272e, pants: 0x2c3e5c, shoes: 0xf0f0f0, helmet: new THREE.Color(save.color).getHex(), female: false });
 player.body.add(rider.group);
 
 let scooter = null, spec = null;
+const playerBeam = (() => {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 128, 0, 0); grd.addColorStop(0, 'rgba(255,244,220,0.95)'); grd.addColorStop(1, 'rgba(255,244,220,0)');
+  g.fillStyle = grd; g.beginPath(); g.moveTo(28, 128); g.lineTo(36, 128); g.lineTo(64, 0); g.lineTo(0, 0); g.closePath(); g.fill();
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 10), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.7 }));
+  b.rotation.set(-Math.PI / 2, 0, Math.PI); b.position.set(0, 0.07, 5.6); b.renderOrder = 2; b.visible = false;
+  return b;
+})();
+player.root.add(playerBeam);
 const headlight = new THREE.SpotLight(0xfff1d6, 25, 35, 0.5, 0.5, 1.5);
 function setScooter(id) {
   if (scooter) player.body.remove(scooter.group);
@@ -227,9 +254,41 @@ function setScooter(id) {
 }
 setScooter(save.selected);
 
+// ---------- Tageszeiten ----------
+const D2R = THREE.MathUtils.degToRad;
+const TIMES = {
+  day: { name: '☀️ Tag', elev: 38, skyElev: 38, az: 200, col: 0xfff3e0, I: 3.4, hemi: 0.85, hemiCol: 0xc4dcff, turb: 3, ray: 1.0, mie: 0.003, fog: 0xc6d4e0, fogN: 150, fogF: 900, exp: 0.8, win: 0.12, lamp: 0.25, pools: 0, shop: 0.3, bloom: 0.3, env: 1.0, head: 15, night: false },
+  sunset: { name: '🌇 Abend', elev: 9, skyElev: 7, az: 245, col: 0xffa860, I: 2.9, hemi: 0.5, hemiCol: 0xb0b8e0, turb: 8, ray: 2.8, mie: 0.006, fog: 0xd9a888, fogN: 100, fogF: 750, exp: 0.9, win: 0.8, lamp: 1.8, pools: 0.12, shop: 0.9, bloom: 0.45, env: 0.6, head: 150, night: false },
+  night: { name: '🌙 Nacht', elev: 50, skyElev: -6, az: 120, col: 0x8fa8ff, I: 0.45, hemi: 0.22, hemiCol: 0x4a5a8a, turb: 1.2, ray: 0.5, mie: 0.002, fog: 0x0a1020, fogN: 60, fogF: 600, exp: 1.05, win: 1.8, lamp: 6, pools: 0.38, shop: 2, bloom: 0.8, env: 0.3, head: 300, night: true },
+};
+let timeKey = 'day';
+function setTime(key) {
+  const T = TIMES[key]; timeKey = key;
+  su.sunPosition.value.setFromSphericalCoords(1, D2R(90 - T.skyElev), D2R(T.az));
+  su.turbidity.value = T.turb; su.rayleigh.value = T.ray; su.mieCoefficient.value = T.mie;
+  for (const k of Object.keys(su)) if (sky2.material.uniforms[k]) sky2.material.uniforms[k].value = su[k].value;
+  sunDir.setFromSphericalCoords(1, D2R(90 - T.elev), D2R(T.az));
+  sun.color.set(T.col); sun.intensity = T.I;
+  hemi.intensity = T.hemi; hemi.color.set(T.hemiCol);
+  scene.fog.color.set(T.fog); scene.fog.near = T.fogN; scene.fog.far = T.fogF;
+  renderer.toneMappingExposure = T.exp;
+  for (const mat of world.facadeMats) mat.emissiveIntensity = T.win;
+  world.lampMat.emissiveIntensity = T.lamp;
+  world.poolMat.opacity = T.pools; world.pools.visible = T.pools > 0;
+  world.shopMat.emissiveIntensity = T.shop;
+  bloom.strength = T.bloom; scene.environmentIntensity = T.env;
+  traffic.setNight(T.night); stars.visible = T.night;
+  headlight.intensity = T.head; playerBeam.visible = T.night;
+  playerBeam.material.opacity = 0.32;
+  envRT.dispose(); envRT = pmrem.fromScene(envScene, 0.02); scene.environment = envRT.texture;
+  const btn = $('timeBtn'); if (btn) btn.textContent = T.name;
+}
+function cycleTime() { setTime(timeKey === 'day' ? 'sunset' : timeKey === 'sunset' ? 'night' : 'day'); }
+
 // ---------- Eingabe ----------
 const keys = {};
 addEventListener('keydown', (e) => {
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   keys[e.code] = true;
   if (!started) return;
@@ -240,6 +299,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyH') $('help').classList.toggle('hidden');
   if (e.code === 'KeyF') toggleFullscreen();
   if (e.code === 'KeyQ') setQuality(!ultra);
+  if (e.code === 'KeyN') cycleTime();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 let camYawOff = 0, camPitchOff = 0, dragging = false, lastMX = 0, lastMY = 0, dragIdle = 0;
@@ -315,6 +375,10 @@ function drawMap() {
     if (!pk.active) continue;
     g.fillStyle = pk.gold ? '#ffd23d' : '#7dffb0';
     g.fillRect(-(pk.x - player.x) * MAP_S - 1.5, -(pk.z - player.z) * MAP_S - 1.5, 3, 3);
+  }
+  for (const r of mp.list()) {
+    g.fillStyle = r.color; g.strokeStyle = '#000'; g.lineWidth = 1;
+    g.beginPath(); g.arc(-(r.x - player.x) * MAP_S, -(r.z - player.z) * MAP_S, 3.2, 0, 7); g.fill(); g.stroke();
   }
   g.fillStyle = '#ff4d4d';
   for (const car of traffic.cars) {
@@ -636,6 +700,28 @@ function updateHUD(dt) {
   $('stats').textContent = `Strecke: ${(save.totalDist / 1000).toFixed(2)} km · Bester Wheelie: ${save.bestWheelie.toFixed(1)} s`;
 }
 
+// ---------- Spielerliste (Mehrspieler) ----------
+function renderPlayers() {
+  const box = $('players');
+  const list = mp.list();
+  box.classList.toggle('hidden', !mp.room);
+  if (!mp.room) return;
+  box.replaceChildren();
+  const head = document.createElement('div'); head.className = 'ph';
+  head.textContent = (mp.online ? '🟢 Online' : '🟡 Verbinde…') + ` · ${list.length + 1} Spieler`;
+  box.appendChild(head);
+  const all = [{ name: save.name + ' (du)', color: save.color, money: save.money, me: true }, ...list].sort((a, b) => b.money - a.money).slice(0, 10);
+  for (const p of all) {
+    const row = document.createElement('div'); row.className = 'pr' + (p.me ? ' me' : '');
+    const dot = document.createElement('i'); dot.style.background = p.color;
+    const nm = document.createElement('span'); nm.textContent = p.name;
+    const mo = document.createElement('em'); mo.textContent = fmt(p.money);
+    row.append(dot, nm, mo); box.appendChild(row);
+  }
+}
+mp.onListChange = renderPlayers;
+setInterval(renderPlayers, 1000);
+
 // ---------- Garage ----------
 let previewId = null, garageBrand = 'Alle';
 function bar(v, max) { return `<div class="bar"><i style="width:${Math.min(100, v / max * 100)}%"></i></div>`; }
@@ -708,6 +794,9 @@ setQuality(ultra);
 
 // ---------- Start ----------
 $('startBtn').addEventListener('click', () => {
+  const nm = $('nameInput').value.replace(/[^\p{L}\p{N} _.-]/gu, '').trim().slice(0, 16);
+  if (nm) save.name = nm;
+  persist();
   started = true;
   toggleFullscreen(true);
   $('start').classList.add('hidden');
@@ -717,6 +806,10 @@ $('startBtn').addEventListener('click', () => {
 
 // Debug-Zugriff (Konsole)
 window.__game = { player, save, world, traffic };
+
+$('nameInput').value = save.name;
+$('timeBtn').addEventListener('click', () => cycleTime());
+setTime('day');
 
 // ---------- Hauptschleife ----------
 respawn();
@@ -730,7 +823,12 @@ function loop() {
     for (let i = 0; i < steps; i++) updatePlayer(dt / steps);
     updateCharging(dt);
   }
-  traffic.update(dt, [{ x: player.x, z: player.z }]);
+  traffic.update(dt, [{ x: player.x, z: player.z }, ...mp.list()]);
+  world.updateSignals(clock.elapsedTime);
+  mp.update(dt);
+  if (started) mp.send({ x: player.x, y: player.visY, z: player.z, yaw: player.yaw, lean: player.lean, pitch: player.pitch, gp: player.groundPitch,
+    steer: player.steer, speed: player.speed, scooter: spec.id, name: save.name, color: save.color, money: save.money, air: player.airborne, crash: player.crashT > 0 }, performance.now());
+  scooter.updateDisplay(Math.abs(player.speed) * 3.6, save.battery);
   peds.update(dt, camera.position);
   updatePickups(dt, clock.elapsedTime);
   updatePlayerVisual(dt);

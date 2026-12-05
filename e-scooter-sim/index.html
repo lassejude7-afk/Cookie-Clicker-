@@ -94,10 +94,26 @@
   .bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffd23d, #ff7a10); }
   .card button { width: 100%; margin-top: 10px; padding: 9px; border: 0; border-radius: 9px; font-weight: 800; font-size: 14px; background: #ffd23d; color: #111; cursor: pointer; }
 
+  #players { position: fixed; top: 112px; right: 16px; min-width: 210px; padding: 10px 12px; font-size: 13px; }
+  #players .ph { font-weight: 800; margin-bottom: 6px; }
+  #players .pr { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; padding: 2px 0; }
+  #players .pr i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+  #players .pr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #players .pr em { font-style: normal; color: #7dffb0; font-weight: 700; white-space: nowrap; }
+  #players .pr.me span { color: #ffd23d; font-weight: 800; }
+  .nameRow { margin-top: 14px; display: flex; gap: 10px; align-items: center; justify-content: center; }
+  .nameRow input { font-size: 16px; padding: 9px 12px; border-radius: 10px; border: 2px solid rgba(255,255,255,.3); background: rgba(0,0,0,.4); color: #fff; width: 200px; outline: none; }
+  .nameRow input:focus { border-color: #ffd23d; }
+  .mpnote { margin-top: 12px; font-size: 13px; opacity: .75; }
+
   /* Touch */
   #touchUI { display: none; }
   body.touch #touchUI { display: block; }
-  body.touch #help, body.touch #speedo, body.touch #hint, body.touch #qualityBtn { display: none; }
+  body.touch #help, body.touch #hint, body.touch #qualityBtn { display: none; }
+  body.touch #speedo { width: 120px; height: 120px; top: 8px; right: auto; left: 50%; bottom: auto; transform: translateX(-50%); }
+  body.touch #speed { font-size: 38px; }
+  body.touch #players { top: auto; bottom: 210px; right: 12px; min-width: 170px; font-size: 12px; }
+  body.touch #topRight .btn { padding: 8px 10px; font-size: 12px; }
   .tb { position: fixed; width: 76px; height: 76px; border-radius: 50%; background: rgba(255,255,255,.18); border: 2px solid rgba(255,255,255,.4); display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 900; touch-action: none; }
   .tb.on { background: rgba(255,210,61,.55); }
   body.touch #mapWrap { width: 120px; height: 120px; top: 150px; bottom: auto; }
@@ -116,6 +132,7 @@
   </div>
 
   <div id="topRight">
+    <button class="btn ghost" id="timeBtn">☀️ Tag</button>
     <button class="btn ghost" id="qualityBtn">✨ Grafik: Ultra</button>
     <button class="btn ghost" id="fsBtn">⛶ Vollbild (F)</button>
     <button class="btn" id="garageBtn">🛴 Garage (G)</button>
@@ -130,10 +147,12 @@
     <div><b>R</b> Neustart</div>
     <div><b>F</b> Vollbild</div>
     <div><b>Q</b> Grafik-Qualität</div>
+    <div><b>N</b> Tag / Abend / Nacht</div>
     <div><b>M</b> Ton an/aus</div>
   </div>
 
   <div id="hint">H = Steuerung anzeigen</div>
+  <div id="players" class="panel hidden"></div>
   <div id="speedo">
     <svg viewBox="0 0 100 100">
       <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="7" stroke-dasharray="188 251" stroke-linecap="round"/>
@@ -186,7 +205,9 @@
         <b>Leertaste</b><span>Wheelie (einfach gedrückt halten)</span>
         <b>C / G / F</b><span>Kamera / Garage / Vollbild</span>
       </div>
+      <div class="nameRow"><label for="nameInput">Dein Name:</label><input id="nameInput" maxlength="16" autocomplete="off" spellcheck="false"></div>
       <button class="btn" id="startBtn">▶ LOSFAHREN</button>
+      <div class="mpnote">🌐 Mehrspieler: Alle, die dieses Spiel gerade geöffnet haben, fahren zusammen in derselben Stadt.</div>
     </div>
   </div>
 
