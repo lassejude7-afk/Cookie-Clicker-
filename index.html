@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Matchday – Nächste Spiele deines Vereins</title>
+<title>Fußball-Day – Nächste Spiele deines Vereins</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
@@ -236,7 +236,7 @@
 
   <div class="wrap">
     <header>
-      <h1 class="logo">MATCHDAY</h1>
+      <h1 class="logo">FUSSBALL-DAY</h1>
       <p class="tagline">Gib deinen Verein ein – wir zeigen dir die nächsten Spiele</p>
       <form class="search" id="searchForm" autocomplete="off">
         <input id="teamInput" list="teamList" placeholder="z. B. Leverkusen, Schalke, BVB …" aria-label="Verein">
@@ -391,7 +391,7 @@ let ALL_MATCHES = [];
 let TEAMS = new Map(); // teamId -> {id, name, short, icon, league}
 
 async function loadLeague(league, season) {
-  const cacheKey = `matchday:${league.id}:${season}`;
+  const cacheKey = `fussballday:${league.id}:${season}`;
   const cached = sessionStorage.getItem(cacheKey);
   if (cached) {
     const { t, data } = JSON.parse(cached);

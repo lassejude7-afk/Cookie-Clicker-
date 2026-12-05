@@ -1,4 +1,4 @@
-# ⚽ Matchday
+# ⚽ Fußball-Day
 
 Gib einen Fußballverein ein (z. B. „Leverkusen“, „Schalke“, „BVB“) und sieh sofort die nächsten Spiele, mit Countdown, Form und letzten Ergebnissen. Die Seite färbt sich in den Vereinsfarben.
 
