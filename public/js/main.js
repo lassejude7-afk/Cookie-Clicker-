@@ -31,9 +31,19 @@ const fmt = (n) => '€ ' + Math.round(n).toLocaleString('de-DE');
 const SAVE_KEY = 'inselstadt_save_v1';
 const save = Object.assign(
   { name: '', money: 5000, vehicles: [], houses: [], outfit: { ...DEFAULT_OUTFIT }, treasures: [], spawnHouse: null, quality: 'high', server: '', arrests: 0, lastBankRob: 0 },
-  JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'),
+  (() => {
+    try {
+      return JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+    } catch {
+      return {};
+    }
+  })(),
 );
-const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+const persist = () => {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+  } catch {}
+};
 
 // ------------------------------------------------------------
 //  Grafik-Qualität
@@ -227,14 +237,20 @@ addEventListener('blur', () => {
   for (const k in keys) keys[k] = false;
 });
 renderer.domElement.addEventListener('click', () => {
-  if (G.started && !uiBlocking()) renderer.domElement.requestPointerLock();
+  if (G.started && !uiBlocking()) {
+    try {
+      const r = renderer.domElement.requestPointerLock();
+      if (r && r.catch) r.catch(() => {});
+    } catch {}
+  }
   G.audio.resume();
 });
 document.addEventListener('pointerlockchange', () => {
   $('clickhint').classList.toggle('hidden', !!document.pointerLockElement || !G.started);
 });
 addEventListener('mousemove', (e) => {
-  if (document.pointerLockElement !== renderer.domElement) return;
+  // ohne Mausfang: mit gedrückter Maustaste ziehen
+  if (document.pointerLockElement !== renderer.domElement && !(G.started && (e.buttons & 1) && e.target === renderer.domElement)) return;
   cam.yaw -= e.movementX * 0.0025;
   cam.pitch = Math.max(-0.9, Math.min(1.35, cam.pitch + e.movementY * 0.0025));
   cam.lastMouse = performance.now();
@@ -2007,6 +2023,13 @@ async function init() {
 function showMenu() {
   $('menu').classList.remove('hidden');
   $('m-name').value = save.name || 'Spieler' + Math.floor(Math.random() * 900 + 100);
+  if (window.OFFLINE_ONLY) {
+    for (const el of document.querySelectorAll('#b-public, #b-create, .servers .row, details')) el.classList.add('hidden');
+    $('b-offline').textContent = '▶ Spiel starten';
+    $('b-offline').classList.add('big');
+    $('m-error').style.color = '#9fd7ff';
+    $('m-error').textContent = 'Online mit Freunden: Spiel herunterladen und mit „npm start“ den Server starten (siehe README).';
+  }
   $('m-server').value = save.server || '';
   // Farbauswahl
   const cols = [0x2f6fd6, 0xd32f2f, 0x388e3c, 0xfbc02d, 0x7b1fa2, 0x111111, 0xffffff, 0xff7043, 0x00acc1, 0xec407a];
@@ -2035,7 +2058,7 @@ function showMenu() {
   });
   // Spielerzahl öffentlicher Server
   const httpBase = defaultServerUrl().replace(/^ws/, 'http');
-  fetch(httpBase + '/api/rooms').then((r) => r.json()).then((list) => {
+  if (!window.OFFLINE_ONLY) fetch(httpBase + '/api/rooms').then((r) => r.json()).then((list) => {
     const n = list.reduce((a, r) => a + r.players, 0);
     $('pub-count').textContent = `${n} Spieler online`;
   }).catch(() => ($('pub-count').textContent = 'Server nicht erreichbar – Offline möglich'));
