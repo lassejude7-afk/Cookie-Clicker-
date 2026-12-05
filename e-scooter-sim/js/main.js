@@ -19,8 +19,8 @@ const fmt = (v) => '€' + v.toLocaleString('de-DE', { minimumFractionDigits: 2,
 
 // ---------- Spielstand ----------
 const save = Object.assign({ money: 0, owned: ['xiaomi-4lite'], selected: 'xiaomi-4lite', battery: 1, bestWheelie: 0, totalDist: 0 },
-  JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'));
-const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+  (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'); } catch { return {}; } })());
+const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* kein Speicher verfügbar */ } };
 setInterval(persist, 3000);
 
 // ---------- Renderer / Szene ----------
