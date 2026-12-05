@@ -53,52 +53,177 @@ function helmetHead(parent, pos, RM, M, open = false) {
 }
 
 // ---------------- E-Scooter ----------------
+// Abgerundete Platte (Draufsicht w x l), Oberkante bei y = top
+function roundedSlab(parent, w, l, h, r, mat, z, top) {
+  const s = new THREE.Shape();
+  const x0 = -w / 2, y0 = -l / 2;
+  s.moveTo(x0 + r, y0); s.lineTo(x0 + w - r, y0); s.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r);
+  s.lineTo(x0 + w, y0 + l - r); s.quadraticCurveTo(x0 + w, y0 + l, x0 + w - r, y0 + l);
+  s.lineTo(x0 + r, y0 + l); s.quadraticCurveTo(x0, y0 + l, x0, y0 + l - r);
+  s.lineTo(x0, y0 + r); s.quadraticCurveTo(x0, y0, x0 + r, y0);
+  const bev = Math.min(0.012, h * 0.3);
+  const g = new THREE.ExtrudeGeometry(s, { depth: h - bev * 2, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 3, curveSegments: 8 });
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, top - h + bev, z);
+  return add(parent, new THREE.Mesh(g, mat));
+}
+
+// Schutzblech als dünner Bogen um eine Achse in x-Richtung (Winkel: 0 = vorne, PI/2 = oben)
+function fenderArc(parent, r, width, a0, a1, mat, pos) {
+  const g = new THREE.CylinderGeometry(r, r, width, 24, 1, true, a0, a1 - a0);
+  g.rotateZ(Math.PI / 2);
+  const m = add(parent, new THREE.Mesh(g, mat), pos);
+  // Kanten als dünne Wülste
+  return m;
+}
+
+function scooterWheel(R, tw, M, rimMat, accent, hubMotor, disc) {
+  const g = new THREE.Group();
+  const tire = new THREE.Mesh(new THREE.TorusGeometry(R - tw, tw, 14, 48), M.rubber);
+  tire.rotation.y = Math.PI / 2; add(g, tire);
+  // Profilrillen
+  const groove = new THREE.Mesh(new THREE.TorusGeometry(R - 0.002, 0.004, 4, 48), M.black);
+  groove.rotation.y = Math.PI / 2; add(g, groove);
+  const rimR = R - tw * 1.7;
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(rimR, rimR, tw * 1.7, 28), rimMat);
+  rim.rotation.z = Math.PI / 2; add(g, rim);
+  // Speichen-Optik auf beiden Seiten
+  for (const sx of [-1, 1]) {
+    const face = new THREE.Mesh(new THREE.CylinderGeometry(rimR * 0.82, rimR * 0.82, 0.004, 28), M.black);
+    face.rotation.z = Math.PI / 2; add(g, face, V(sx * tw * 0.86, 0, 0));
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const sp = box(g, 0.006, rimR * 0.78, 0.022, rimMat, V(sx * tw * 0.88, Math.sin(a) * rimR * 0.42, Math.cos(a) * rimR * 0.42));
+      sp.rotation.x = -a;
+    }
+  }
+  const hubR = hubMotor ? Math.min(0.06, rimR * 0.7) : 0.025;
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(hubR, hubR, tw * 2.1, 24), hubMotor ? M.engine : M.alu);
+  hub.rotation.z = Math.PI / 2; add(g, hub);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(hubR * 0.45, hubR * 0.45, tw * 2.3, 16), accent);
+  cap.rotation.z = Math.PI / 2; add(g, cap);
+  if (disc) {
+    const d = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.55, R * 0.55, 0.004, 32), M.disc);
+    d.rotation.z = Math.PI / 2; add(g, d, V(tw + 0.012, 0, 0));
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; box(g, 0.006, 0.008, 0.008, M.black, V(tw + 0.013, Math.sin(a) * R * 0.42, Math.cos(a) * R * 0.42)); }
+  }
+  return g;
+}
+
 function createEScooter(spec, opts) {
   const M = sharedMats();
-  const P = { main: paintMat(spec.color), accent: paintMat(spec.accent), rim: new THREE.MeshPhysicalMaterial({ color: 0x1a1a1a, metalness: 0.6, roughness: 0.3 }) };
   const pro = spec.classId === 'kickpro';
+  const P = {
+    main: paintMat(spec.color),
+    accent: paintMat(spec.accent),
+    body: new THREE.MeshPhysicalMaterial({ color: pro ? 0x1d1f23 : 0x2c2f34, metalness: 0.55, roughness: 0.42, clearcoat: 0.3 }),
+    grip: new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.98 }),
+    rim: new THREE.MeshPhysicalMaterial({ color: pro ? 0x2a2a2e : 0x9a9da3, metalness: 0.8, roughness: 0.35 }),
+    screen: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0x7fe3ff, emissiveIntensity: 1.4, roughness: 0.2 }),
+    led: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: spec.accent === 0xf2f2ee ? 0x66ccff : spec.accent, emissiveIntensity: 2.2 }),
+  };
+  P.main.side = THREE.DoubleSide;
   const W = spec.wheelbase;
-  const R = pro ? 0.15 : 0.11, tw = pro ? 0.05 : 0.03;
+  const R = pro ? 0.135 : 0.11, tw = pro ? 0.04 : 0.027;
   const root = new THREE.Group();
   const frame = new THREE.Group(); root.add(frame);
-  const deckY = R + (pro ? 0.06 : 0.03);
-  // Trittbrett
-  profile(frame, [[W / 2 - 0.12, deckY + 0.03], [-W / 2 + 0.1, deckY + 0.03], [-W / 2 + 0.05, deckY - 0.02], [W / 2 - 0.1, deckY - 0.04]], pro ? 0.24 : 0.16, P.main, 0.02, { sharp: true });
-  box(frame, pro ? 0.2 : 0.13, 0.006, W - 0.35, M.rubber, V(0, deckY + 0.053, -0.02));
-  // Hinterrad + Schutzblech
-  const rearWheel = makeWheel(R, tw, false, M, P, false);
+  const deckTop = pro ? 0.23 : 0.17, deckH = pro ? 0.075 : 0.055, deckW = pro ? 0.23 : 0.155;
+  const deckRear = -W / 2 + R * 0.55, deckFront = W / 2 - R - 0.09;
+  const deckL = deckFront - deckRear, deckZ = (deckFront + deckRear) / 2;
+  // Trittbrett mit Akku, Griffband und Zierstreifen
+  roundedSlab(frame, deckW, deckL, deckH, 0.05, P.body, deckZ, deckTop);
+  roundedSlab(frame, deckW - 0.03, deckL - 0.06, 0.006, 0.04, P.grip, deckZ - 0.01, deckTop + 0.004);
+  for (const sx of [-1, 1]) box(frame, 0.004, 0.012, deckL * 0.8, pro ? P.led : P.accent, V(sx * (deckW / 2 + 0.001), deckTop - deckH * 0.45, deckZ));
+  // Unterboden (Akkuwanne)
+  roundedSlab(frame, deckW - 0.04, deckL - 0.1, 0.02, 0.03, M.black, deckZ, deckTop - deckH + 0.005);
+  // Hinterbau: Schwingen zum Hinterrad
+  for (const sx of [-1, 1]) {
+    tube(frame, V(sx * (tw + 0.016), deckTop - deckH * 0.5, deckRear + 0.08), V(sx * (tw + 0.016), R, -W / 2), pro ? 0.016 : 0.011, P.body, 8);
+    if (pro) tube(frame, V(sx * (tw + 0.02), deckTop + 0.02, deckRear + 0.02), V(sx * (tw + 0.02), R + 0.06, -W / 2 + 0.02), 0.022, M.spring, 10);
+  }
+  // Hinterrad + flaches Schutzblech mit Rücklicht
+  const rearWheel = scooterWheel(R, tw, M, P.rim, P.accent, pro, true);
   rearWheel.position.set(0, R, -W / 2);
   frame.add(rearWheel);
-  const fender = new THREE.Mesh(new THREE.TorusGeometry(R + 0.02, tw + 0.015, 6, 16, Math.PI * 0.6), P.accent);
-  fender.rotation.set(0, Math.PI / 2, 0);
-  const fg = new THREE.Group(); fg.position.set(0, R, -W / 2); fg.rotation.x = 0.3; fg.add(fender); frame.add(fg);
-  box(frame, 0.1, 0.025, 0.02, M.tailLens, V(0, R + 0.12, -W / 2 - R + 0.02));
-  // Lenkung
-  const rake = 14 * DEG;
-  const stemLen = pro ? 1.05 : 1.0;
-  const H = V(0, deckY + 0.08, W / 2 - 0.08);
+  fenderArc(frame, R + 0.018, tw * 2 + 0.03, 0.75, 2.75, P.main, V(0, R, -W / 2));
+  const tl = new THREE.Vector3(0, R + Math.sin(2.7) * (R + 0.02), -W / 2 + Math.cos(2.7) * (R + 0.02));
+  box(frame, tw * 2 + 0.02, 0.018, 0.02, M.tailLens, tl);
+  // Seitenständer (eingeklappt, links)
+  tube(frame, V(-deckW / 2 + 0.01, deckTop - deckH, deckZ - 0.05), V(-deckW / 2 - 0.01, deckTop - deckH - 0.02, deckZ - 0.22), 0.007, M.darkMetal, 6);
+
+  // Lenkachse durch die Vorderradachse, Lenkkopf über dem Hals
+  const rake = (pro ? 17 : 14) * DEG;
+  const A = V(0, R, W / 2);
+  const headY = deckTop + (pro ? 0.13 : 0.11);
+  const t = (headY - R) / Math.cos(rake);
+  const H = A.clone().add(V(0, Math.cos(rake) * t, -Math.sin(rake) * t));
+  // Hals: geschwungen vom Trittbrett nach oben
+  const neck = new THREE.CatmullRomCurve3([
+    V(0, deckTop - deckH * 0.5, deckFront - 0.06), V(0, deckTop - 0.005, deckFront + 0.02),
+    V(0, (deckTop + H.y) / 2 + 0.01, (deckFront + H.z) / 2 + 0.01), H.clone().add(V(0, -0.03, -0.02)),
+  ]);
+  add(frame, new THREE.Mesh(new THREE.TubeGeometry(neck, 16, pro ? 0.04 : 0.03, 12), P.body));
+  const headTube = tube(frame, H.clone().add(V(0, -0.06 * Math.cos(rake), 0.06 * Math.sin(rake))), H.clone().add(V(0, 0.06 * Math.cos(rake), -0.06 * Math.sin(rake))), pro ? 0.04 : 0.032, P.body, 16);
+  void headTube;
+
   const steerPivot = new THREE.Group(); steerPivot.position.copy(H); steerPivot.rotation.x = -rake; frame.add(steerPivot);
   const steer = new THREE.Group(); steerPivot.add(steer);
-  const axleDown = (H.y - R) / Math.cos(rake);
-  for (const s of pro ? [-1, 1] : [0]) tube(steer, V(s * (tw + 0.03), -axleDown, 0), V(s * 0.04, stemLen, 0), pro ? 0.022 : 0.018, s ? M.darkMetal : P.main, 12);
-  if (!pro) tube(steer, V(0, -axleDown, 0), V(0, 0.05, 0), 0.02, M.darkMetal);
-  tube(steer, V(-0.27, stemLen, 0), V(0.27, stemLen, 0), 0.014, M.darkMetal);
-  for (const s of [-1, 1]) tube(steer, V(s * 0.19, stemLen, 0), V(s * 0.28, stemLen, 0), 0.02, M.rubber);
-  box(steer, 0.09, 0.03, 0.05, M.black, V(0, stemLen - 0.03, 0.02));
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.035, 16), M.lightLens);
-  lens.position.set(0, stemLen - 0.25, 0.04); steer.add(lens);
-  const fh = new THREE.Group(); fh.position.set(0, -axleDown, 0); fh.rotation.x = rake; steer.add(fh);
-  const frontWheel = makeWheel(R, tw, false, M, P, false);
+  const stemTop = (1.12 - H.y) / Math.cos(rake);
+  const axleY = -t;
+  // Gabel
+  for (const sx of [-1, 1]) {
+    tube(steer, V(sx * (tw + 0.014), axleY, 0), V(sx * (tw + 0.014), -0.05, 0), pro ? 0.018 : 0.012, pro ? M.alu : P.body, 10);
+    if (pro) tube(steer, V(sx * (tw + 0.014), axleY + R * 0.9, 0), V(sx * (tw + 0.014), axleY + R * 0.9 + 0.12, 0), 0.024, M.spring, 10);
+  }
+  box(steer, tw * 2 + 0.05, 0.03, 0.05, P.body, V(0, -0.05, 0));
+  // Klappgelenk mit Hebel
+  box(steer, 0.06, 0.08, 0.07, P.body, V(0, 0.1, 0));
+  box(steer, 0.014, 0.1, 0.022, P.accent, V(0.036, 0.1, 0.02), [0.25, 0, 0]);
+  // Lenkstange
+  const sr = pro ? 0.026 : 0.019;
+  tube(steer, V(0, 0.13, 0), V(0, stemTop - 0.02, 0), sr, P.main, 16);
+  if (pro) for (const sx of [-1, 1]) tube(steer, V(sx * 0.03, 0.15, -0.01), V(sx * 0.03, stemTop - 0.08, -0.01), 0.012, P.main, 10);
+  // Lenker mit Griffen, Display, Bremshebel, Daumengas, Klingel
+  const hw = pro ? 0.31 : 0.26;
+  const bar = new THREE.CatmullRomCurve3([V(-hw, stemTop + 0.01, -0.01), V(-0.06, stemTop, 0), V(0.06, stemTop, 0), V(hw, stemTop + 0.01, -0.01)]);
+  add(steer, new THREE.Mesh(new THREE.TubeGeometry(bar, 12, 0.012, 8), M.darkMetal));
+  for (const sx of [-1, 1]) {
+    const gr = tube(steer, V(sx * (hw - 0.11), stemTop + 0.008, -0.008), V(sx * (hw + 0.005), stemTop + 0.011, -0.01), 0.018, M.rubber, 12);
+    void gr;
+    blob(steer, 0.02, 0.02, 0.02, M.rubber, V(sx * (hw + 0.006), stemTop + 0.011, -0.01), null, 10);
+    // Bremshebel (links) bzw. Gas (rechts)
+    if (sx < 0) tube(steer, V(-hw + 0.14, stemTop + 0.01, 0.02), V(-hw + 0.03, stemTop - 0.005, 0.07), 0.006, M.alu, 6);
+    else box(steer, 0.03, 0.035, 0.012, M.black, V(hw - 0.13, stemTop + 0.005, 0.03), [-0.4, 0, 0]);
+  }
+  roundedSlab(steer, 0.1, 0.07, 0.022, 0.015, M.black, 0, stemTop + 0.028);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.04), P.screen);
+  scr.rotation.x = -Math.PI / 2 + 0.25; scr.position.set(0, stemTop + 0.031, 0.002); steer.add(scr);
+  const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.012, 16), M.chrome);
+  add(steer, bell, V(-hw + 0.17, stemTop + 0.022, 0));
+  // Scheinwerfer
+  const lampY = pro ? 0.42 : stemTop - 0.14;
+  const lampPos = pro ? [-0.035, 0.035] : [0];
+  for (const lx of lampPos) {
+    const hous = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.026, 0.035, 16), M.black);
+    hous.rotation.x = Math.PI / 2; add(steer, hous, V(lx, lampY, sr + 0.015));
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.026, 16), M.lightLens);
+    lens.position.set(lx, lampY, sr + 0.034); steer.add(lens);
+  }
+  const headlightAnchor = new THREE.Object3D(); headlightAnchor.position.set(0, lampY, sr + 0.05); steer.add(headlightAnchor);
+  // Vorderrad (Nabenmotor) + vorderes Schutzblech
+  const fh = new THREE.Group(); fh.position.set(0, axleY, 0); fh.rotation.x = rake; steer.add(fh);
+  const frontWheel = scooterWheel(R, tw, M, P.rim, P.accent, !pro || true, pro);
   fh.add(frontWheel);
-  const headlightAnchor = new THREE.Object3D(); headlightAnchor.position.set(0, stemLen - 0.25, 0.08); steer.add(headlightAnchor);
-  // Fahrer (stehend)
+  fenderArc(fh, R + 0.016, tw * 2 + 0.024, 0.15, 1.9, P.main, V(0, 0, 0));
+
+  // Fahrer (stehend, ein Fuß vorne, einer hinten)
   let riderHead = null;
   if (opts.rider !== false) {
     const RM = riderMats(spec);
     const rider = new THREE.Group(); frame.add(rider);
-    const gripW = (x) => { const p = V(x, stemLen, 0); p.applyAxisAngle(V(1, 0, 0), -rake); return p.add(H); };
-    const footF = V(0.05, deckY + 0.08, 0.12), footB = V(-0.06, deckY + 0.08, -0.2);
-    const hip = V(0, deckY + 0.9, -0.08);
+    const gripW = (x) => { const p = V(x, stemTop + 0.01, -0.01); p.applyAxisAngle(V(1, 0, 0), -rake); return p.add(H); };
+    const footF = V(0.035, deckTop + 0.05, deckFront - 0.12), footB = V(-0.035, deckTop + 0.05, deckRear + 0.14);
+    const hip = V(0, deckTop + 0.9, (footF.z + footB.z) / 2 - 0.02);
     for (const [s, f] of [[1, footF], [-1, footB]]) {
       const hp = hip.clone().add(V(s * 0.1, 0, 0));
       const knee = ik(hp, f, 0.45, 0.45, V(0, 0, 1));
@@ -113,7 +238,7 @@ function createEScooter(spec, opts) {
     blob(rider, 0.16, 0.1, 0.12, RM.pants, hip);
     for (const s of [-1, 1]) {
       const shp = sh.clone().add(V(s * 0.19, -0.04, 0));
-      const g = gripW(s * 0.24);
+      const g = gripW(s * (hw - 0.05));
       const el = ik(shp, g, 0.3, 0.3, V(s * 0.6, -0.6, -0.4));
       limb(rider, shp, el, 0.045, RM.suitMain); limb(rider, el, g, 0.04, RM.skin);
     }

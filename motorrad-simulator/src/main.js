@@ -1,7 +1,7 @@
 // Moto Sim – Hauptprogramm: Anmeldung, Lobby, Händler, Fahren
 import * as THREE from 'three';
 import { VEHICLES as BIKES, CLASSES, CATEGORIES, ratings as bikeRatings, zeroToHundred, powerLabel, engineLabel, typeIcon } from './vehicles.js';
-import { TRACKS, trackById } from './tracks.js';
+import { TRACKS, trackById, LEVEL_COUNT, levelDef } from './tracks.js';
 import { Net, randomCode } from './net.js';
 import { Showroom } from './lobby3d.js';
 import { Ride } from './ride.js';
@@ -96,12 +96,16 @@ function enterLobby(u) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);
   user.settings.track ??= 'kart';
-  user.settings.mode ??= 'free';
+  user.settings.mode ??= 'level';
+  user.level ??= 1;
+  user.levelStars ??= {};
+  user.settings.levelSel ??= user.level;
   user.stats.bestLaps ??= {};
   setSeg('opt-time', user.settings.time);
   setSeg('opt-quality', user.settings.quality);
   setSeg('opt-mode', user.settings.mode);
   $('opt-track').value = user.settings.track;
+  renderLevelSelect();
   net.setMe({ n: user.name, v: user.selected, st: 'lobby' });
   setView(view);
   renderDetail();
@@ -117,10 +121,30 @@ for (const t of TRACKS) {
   $('net-track').appendChild(o.cloneNode(true));
 }
 $('opt-track').addEventListener('change', () => { user.settings.track = $('opt-track').value; Store.save(); });
+$('opt-level').addEventListener('change', () => { user.settings.levelSel = +$('opt-level').value; Store.save(); });
+function renderLevelSelect() {
+  const sel = $('opt-level');
+  sel.innerHTML = '';
+  for (let n = 1; n <= LEVEL_COUNT; n++) {
+    const d = levelDef(n), st = user.levelStars[n] || 0;
+    const o = document.createElement('option');
+    o.value = n;
+    o.disabled = n > user.level;
+    o.textContent = n > user.level ? `🔒 Level ${n}` : `Level ${n} – ${d.desc} ${st ? '★'.repeat(st) + '☆'.repeat(3 - st) : ''}`;
+    sel.appendChild(o);
+  }
+  user.settings.levelSel = Math.min(user.settings.levelSel || 1, user.level);
+  sel.value = user.settings.levelSel;
+  const lvl = user.settings.mode === 'level';
+  sel.classList.toggle('hidden', !lvl);
+  $('opt-track').classList.toggle('hidden', lvl);
+  $('opt-track-l').textContent = lvl ? 'Level' : 'Strecke';
+}
 for (const [id, key] of [['opt-time', 'time'], ['opt-quality', 'quality'], ['opt-mode', 'mode']]) {
   $(id).addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     user.settings[key] = b.dataset.v; setSeg(id, b.dataset.v); Store.save();
+    if (key === 'mode') renderLevelSelect();
   });
 }
 
@@ -145,6 +169,8 @@ function setView(v) {
 const chipWrap = $('class-chips');
 function renderChips() {
   chipWrap.innerHTML = '';
+  chipWrap.classList.toggle('none', catFilter === 'all');
+  if (catFilter === 'all') return;
   const list = [{ id: 'all', name: 'Alle' }, ...CLASSES.filter((c) => catFilter === 'all' || c.type === catFilter)];
   for (const c of list) {
     const b = document.createElement('button');
@@ -287,6 +313,8 @@ function renderStats() {
       <div class="spec"><b>${s.rides}</b><span>Fahrten</span></div>
       <div class="spec"><b>${Math.round(s.topSpeed)} km/h</b><span>Höchstgeschwindigkeit</span></div>
       <div class="spec"><b>${s.wins || 0}</b><span>Rennsiege</span></div>
+      <div class="spec"><b>${Math.min(user.level, LEVEL_COUNT)} / ${LEVEL_COUNT}</b><span>Level erreicht</span></div>
+      <div class="spec"><b>${Object.values(user.levelStars || {}).reduce((a, b) => a + b, 0)} ★</b><span>Sterne (max. ${LEVEL_COUNT * 3})</span></div>
       <div class="spec"><b>${formatCoins(s.earned)}</b><span>Münzen verdient</span></div>
       <div class="spec"><b>${formatCoins(value)}</b><span>Wert der Garage</span></div>
     </div>
@@ -296,13 +324,15 @@ function renderStats() {
       <b>So verdienst du Münzen</b><br>
       🪙 Münzen auf der Strecke: <b>+10</b><br>
       🏁 Runde fahren: <b>+150</b>, neue Bestzeit: <b>+250 extra</b><br>
+      🎯 Level geschafft: <b>+85 bis +960</b> (je nach Level und Sternen)<br>
       🏆 Rennen: Platz 1 <b>+600</b>, Platz 2 <b>+350</b>, Platz 3 <b>+200</b>, sonst <b>+100</b><br>
       🛣️ Alle 100 m: <b>+2</b> · über 150 km/h: <b>+1/s</b> (über 250: +2/s)<br>
       🤸 Wheelie (Shift + Gas) oder Drift mit dem Auto (Leertaste): <b>+3/s</b><br>
       📅 Täglicher Login-Bonus: <b>+500</b><br><br>
       <b>Steuerung</b><br>
       W/↑ Gas · S/↓ Bremse (im Stand: rückwärts) · A/D bzw. ←/→ Lenken<br>
-      Leertaste Hinterradbremse/Handbremse · Shift Wheelie · C Kamera · R zurück auf die Strecke · M Ton · Esc Pause<br>
+      Leertaste Hinterradbremse/Handbremse · Shift Wheelie (Motorrad, E-Scooter, Fahrrad – nicht Auto) · C Kamera · R zurück auf die Strecke · M Ton · Esc Pause<br>
+      🎥 Maus ziehen (oder Finger ziehen) bzw. Q/E: Kamera drehen · Mausrad: zoomen · V: Weltansicht · X: Kamera zurücksetzen<br>
       Gamepad wird auch unterstützt (RT Gas, LT Bremse, linker Stick Lenken).
     </div>`;
 }
@@ -340,7 +370,7 @@ $('admin-setcoins').addEventListener('click', () => {
 document.querySelectorAll('#admin [data-add]').forEach((b) => b.addEventListener('click', () => {
   user.coins += +b.dataset.add; adminChanged(); toast(`+${formatCoins(+b.dataset.add)} 🪙`);
 }));
-$('admin-unlock').addEventListener('click', () => { user.owned = BIKES.map((b) => b.id); adminChanged(); toast(`Alle ${TOTAL} Fahrzeuge freigeschaltet 🏁`); });
+$('admin-unlock').addEventListener('click', () => { user.owned = BIKES.map((b) => b.id); user.level = LEVEL_COUNT; renderLevelSelect(); adminChanged(); toast(`Alle ${TOTAL} Fahrzeuge freigeschaltet 🏁`); });
 $('admin-lock').addEventListener('click', () => { user.owned = [0]; user.selected = 0; previewId = 0; showroom.setBike(BIKES[0]); adminChanged(); toast('Garage zurückgesetzt'); });
 $('admin-mult').addEventListener('change', () => { Store.config().coinMult = +$('admin-mult').value; Store.save(); toast(`Münz-Multiplikator: ${$('admin-mult').value}×`); });
 $('admin-start').addEventListener('change', () => { Store.config().startCoins = Math.max(0, Math.floor(+$('admin-start').value || 0)); Store.save(); toast('Startguthaben gespeichert'); });
@@ -369,6 +399,7 @@ function applyQuality(q) {
 }
 
 // opts: { track, time, mode: 'free'|'race', online: {raceId, slot, total, laps} }
+let lastRideOpts = {};
 function startRide(opts = {}) {
   if (!user) return;
   if (ride) { ride.dispose(); ride = null; }
@@ -379,13 +410,16 @@ function startRide(opts = {}) {
     const spec = BIKES[user.selected];
     applyQuality(user.settings.quality);
     showroom.active = false;
-    const track = opts.track || user.settings.track || 'kart';
+    lastRideOpts = opts;
     const online = opts.online || null;
     const mode = online ? 'online' : opts.mode || user.settings.mode || 'free';
+    const level = mode === 'level' ? Math.min(opts.level || user.settings.levelSel || 1, user.level) : null;
+    const track = level ? 'level-' + level : opts.track || user.settings.track || 'kart';
+    if (level) { opts = { ...opts, mode: 'level', level, time: levelDef(level).time }; lastRideOpts = opts; }
     ride = new Ride(renderer, spec, {
       ...user.settings,
       time: opts.time || user.settings.time,
-      track, mode: mode === 'race' ? 'race' : 'free',
+      track, mode: mode === 'race' || mode === 'level' ? mode : 'free',
       laps: 3, bots: 5,
       coinMult: Store.config().coinMult,
       bestLap: user.stats.bestLaps?.[track] ?? Infinity,
@@ -394,6 +428,14 @@ function startRide(opts = {}) {
       onBestLap: (t, trk) => { const bl = (user.stats.bestLaps ??= {}); if (!bl[trk] || t < bl[trk]) bl[trk] = t; if (!user.stats.bestLap || t < user.stats.bestLap) user.stats.bestLap = t; saveSoon(); },
       onSetting: (k, v) => { user.settings[k] = v; saveSoon(); },
       onPause: () => togglePause(),
+      onLevelDone: (r) => {
+        const st = user.levelStars;
+        st[r.level] = Math.max(st[r.level] || 0, r.stars);
+        if (r.level >= user.level && r.level < LEVEL_COUNT) { user.level = r.level + 1; toast(`🔓 Level ${user.level} freigeschaltet!`, 2500); }
+        user.settings.levelSel = Math.min(r.level + 1, user.level);
+        saveSoon();
+      },
+      hasNextLevel: (n) => n < LEVEL_COUNT && n < user.level,
       onRaceFinished: (r) => { if (r.place === 1 && r.total > 1) { user.stats.wins = (user.stats.wins || 0) + 1; saveSoon(); } },
       playerName: () => user.name,
     });
@@ -416,6 +458,7 @@ function togglePause(force) {
   show('pause', p);
 }
 $('hud-pause').addEventListener('click', () => togglePause(true));
+$('hud-world').addEventListener('click', (e) => { e.currentTarget.blur(); ride?.toggleWorldView(); });
 $('p-resume').addEventListener('click', () => togglePause(false));
 $('p-camera').addEventListener('click', () => ride?.cycleCamera());
 $('p-mute').addEventListener('click', () => ride?.toggleMute());
@@ -446,6 +489,8 @@ $('sum-ok').addEventListener('click', () => show('summary', false));
 
 $('rr-continue').addEventListener('click', () => $('race-results').classList.add('hidden'));
 $('rr-lobby').addEventListener('click', endRide);
+$('rr-retry').addEventListener('click', () => startRide(lastRideOpts));
+$('rr-next').addEventListener('click', () => startRide({ mode: 'level', level: (lastRideOpts.level || 1) + 1 }));
 
 // ---------- Online ----------
 function vehName(id) { return BIKES[id]?.name || '?'; }

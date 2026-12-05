@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { World, ROAD_HALF } from './world.js';
 import { createVehicleModel } from './vehicleModel.js';
 import { VEHICLES, physParams } from './vehicles.js';
+import { trackById } from './tracks.js';
 import { EngineAudio } from './audio.js';
 import { clamp, damp, smoothstep, formatTime, formatCoins, mulberry32 } from './util.js';
 
@@ -94,6 +95,13 @@ export class Ride {
     this.input = { gas: 0, brake: 0, steer: 0, rear: 0, wheelie: 0 };
     this.keys = new Set();
     this.camMode = settings.camera ?? 0;
+    this.orbit = { yaw: 0, pitch: 0, zoom: 1, idle: 0, world: false };
+    this.baseFog = this.scene.fog?.density;
+    // Markierung über dem eigenen Fahrzeug (nur in der Weltansicht)
+    this.beacon = new THREE.Mesh(new THREE.ConeGeometry(1, 2.4, 20), new THREE.MeshBasicMaterial({ color: 0xff6a1a, fog: false }));
+    this.beacon.rotation.x = Math.PI;
+    this.beacon.visible = false;
+    this.scene.add(this.beacon);
     this.camPos = new THREE.Vector3();
     this.camInit = false;
     this.fov = 62;
@@ -120,7 +128,8 @@ export class Ride {
     $('hud-race').classList.add('hidden');
     $('race-results').classList.add('hidden');
     $('hud-countdown').textContent = '';
-    if (settings.mode === 'race') this.startRace({ laps: settings.laps || 3, bots: settings.bots ?? 5 });
+    if (settings.mode === 'level') this.startRace({ laps: 1, bots: 0, level: this.world.def.level || 1 });
+    else if (settings.mode === 'race') this.startRace({ laps: settings.laps || 3, bots: settings.bots ?? 5 });
     else this.toast(`${this.world.def.name}: Fahr los! Sammle Münzen 🪙 und fahr schnelle Runden.`, 3500);
   }
 
@@ -148,7 +157,7 @@ export class Ride {
   }
 
   // ---------- Rennen ----------
-  startRace({ laps = 3, bots = 0, slot = null, total = null, raceId = null, online = false }) {
+  startRace({ laps = 3, bots = 0, slot = null, total = null, raceId = null, online = false, level = null }) {
     // alte KI entfernen
     for (const b of this.bots) this.scene.remove(b.rig.root);
     this.bots = [];
@@ -174,11 +183,19 @@ export class Ride {
       this.scene.add(rig.root);
       this.bots.push({ name: names[k % names.length], spec, rig, phys: physParams(spec), D: gp.D, lat: gp.lat, laneT: gp.lat, v: 0, skill: 0.88 + rnd() * 0.1, finished: null, steer: 0, lean: 0, x: gp.x, z: gp.z, h: gp.h });
     }
-    this.race = { laps, phase: 'countdown', countdown: 4.2, t0: null, finished: null, place: null, online, raceId, total: total ?? bots + 1, paid: false };
+    this.race = { laps, phase: 'countdown', countdown: 4.2, t0: null, finished: null, place: null, online, raceId, total: total ?? bots + 1, paid: false, level };
+    if (level) {
+      // Zeitlimit passend zum Fahrzeug: langsame Fahrzeuge bekommen mehr Zeit
+      const vmax = this.phys.vmax;
+      const vAvg = Math.min(vmax * 0.55, 9 + vmax * 0.3) * (this.world.gripMul < 0.9 ? 0.85 : 1);
+      this.race.limit = Math.round(this.world.track.length / vAvg * 1.45 + 12);
+    }
     this.locked = true;
     $('hud-race').classList.remove('hidden');
     $('race-results').classList.add('hidden');
-    this.toast(`🏁 Rennen: ${laps} Runden – mach dich bereit!`, 2500);
+    $('hud-pos-l').textContent = level ? 'Level' : 'Platz';
+    $('hud-lap-l').textContent = level ? 'Zeit' : 'Runde';
+    this.toast(level ? `🎯 Level ${level}: Schaffe eine Runde in ${formatTime(this.race.limit).replace(/\.\d+$/, '')}!` : `🏁 Rennen: ${laps} Runden – mach dich bereit!`, 3000);
   }
 
   _raceUpdate(dt) {
@@ -194,6 +211,24 @@ export class Ride {
       return;
     }
     if (r.phase === 'running' && r.countdown > -1) { r.countdown -= dt; if (r.countdown <= -1) $('hud-countdown').textContent = ''; }
+    // Level: Zeitlimit
+    if (r.level && r.finished === null && !r.failed && this.time - r.t0 > r.limit) {
+      r.failed = true; this.locked = true;
+      this.audio?.beep(220);
+      this._showLevel(false);
+      return;
+    }
+    if (r.level && r.finished === null && this.lap.count >= 1) {
+      r.finished = this.lap.last;
+      const t = r.finished, L = r.limit;
+      r.stars = t < L * 0.62 ? 3 : t < L * 0.8 ? 2 : 1;
+      const prize = this.addCoins(60 + r.level * 25 + r.stars * 50);
+      r.prize = prize;
+      this.cb.onLevelDone?.({ level: r.level, time: t, stars: r.stars });
+      this._showLevel(true);
+      return;
+    }
+    if (r.level) return;
     // Eigene Ziel-Durchfahrt
     if (r.finished === null && this.lap.count >= r.laps) {
       r.finished = this.time - r.t0;
@@ -226,9 +261,24 @@ export class Ride {
     return list;
   }
 
+  _showLevel(ok) {
+    const r = this.race;
+    $('race-results').classList.remove('hidden');
+    $('race-results-title').textContent = ok ? `🎉 Level ${r.level} geschafft!` : `⏱️ Zeit abgelaufen!`;
+    $('race-results-list').innerHTML = ok
+      ? `<div class="stars">${'★'.repeat(r.stars)}<span>${'★'.repeat(3 - r.stars)}</span></div>
+         <div class="rr"><span>⏱️</span><b>Deine Zeit</b><em>${formatTime(r.finished)}</em></div>
+         <div class="rr"><span>🎯</span><b>Zeitlimit</b><em>${formatTime(r.limit)}</em></div>
+         <div class="rr me"><span>🪙</span><b>Belohnung</b><em>+${formatCoins(r.prize)}</em></div>`
+      : `<p class="muted">Du hattest ${formatTime(r.limit)} für eine Runde. Versuch's nochmal – oder nimm ein schnelleres Fahrzeug!</p>`;
+    $('rr-next').classList.toggle('hidden', !ok || !this.cb.hasNextLevel?.(r.level));
+    $('rr-retry').classList.remove('hidden');
+    $('rr-continue').classList.add('hidden');
+  }
+
   _showResults(refresh = false) {
     const el = $('race-results');
-    if (!refresh) el.classList.remove('hidden');
+    if (!refresh) { el.classList.remove('hidden'); $('rr-next').classList.add('hidden'); $('rr-retry').classList.add('hidden'); $('rr-continue').classList.remove('hidden'); }
     if (refresh && (this._resT = (this._resT || 0) + 1) % 15) return;
     const st = this.standings();
     $('race-results-list').innerHTML = st.map((p, i) => `<div class="rr ${p.me ? 'me' : ''}"><span>${i + 1}.</span><b></b><em>${p.fin !== null ? formatTime(p.fin) : 'fährt noch …'}</em></div>`).join('');
@@ -333,6 +383,8 @@ export class Ride {
       if (e.target?.tagName === 'INPUT') return;
       this.keys.add(e.code);
       if (e.code === 'KeyC') this.cycleCamera();
+      if (e.code === 'KeyV') this.toggleWorldView();
+      if (e.code === 'KeyX') this.resetView();
       if (e.code === 'KeyR' && !this.locked) { this.resetToTrack(); this.toast('Zurück auf die Strecke'); }
       if (e.code === 'KeyM') this.toggleMute();
       if (e.code === 'Escape' || e.code === 'KeyP') this.cb.onPause?.();
@@ -342,6 +394,25 @@ export class Ride {
     addEventListener('keyup', this._ku);
     this._blur = () => this.keys.clear();
     addEventListener('blur', this._blur);
+    // Kamera drehen: Maus/Finger ziehen, Mausrad zoomen
+    const cv = this.renderer.domElement;
+    this._drag = null;
+    this._pd = (e) => { if (e.button !== undefined && e.button > 2) return; this._drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; };
+    this._pm = (e) => {
+      const d = this._drag; if (!d || d.id !== e.pointerId) return;
+      const o = this.orbit;
+      o.yaw -= (e.clientX - d.x) * 0.006;
+      o.pitch = clamp(o.pitch + (e.clientY - d.y) * 0.005, -0.35, 1.45);
+      o.idle = 0;
+      d.x = e.clientX; d.y = e.clientY;
+    };
+    this._pu = (e) => { if (this._drag && this._drag.id === e.pointerId) this._drag = null; };
+    this._wh = (e) => { e.preventDefault(); const o = this.orbit; o.zoom = clamp(o.zoom * Math.exp(e.deltaY * 0.0012), 0.45, o.world ? 4 : 80); o.idle = 0; };
+    cv.addEventListener('pointerdown', this._pd);
+    addEventListener('pointermove', this._pm);
+    addEventListener('pointerup', this._pu);
+    addEventListener('pointercancel', this._pu);
+    cv.addEventListener('wheel', this._wh, { passive: false });
     this.touch = {};
     this._touchHandlers = [];
     document.querySelectorAll('[data-touch]').forEach((el) => {
@@ -378,7 +449,21 @@ export class Ride {
     i.rear = rear; i.wheelie = wheelie;
   }
 
+  toggleWorldView() {
+    const o = this.orbit;
+    o.world = !o.world;
+    o.zoom = 1; o.pitch = 0; o.yaw = 0;
+    this.toast(o.world ? '🌍 Weltansicht – ziehen zum Drehen, Mausrad zum Zoomen (V zurück)' : 'Fahransicht', 2500);
+  }
+
+  resetView() {
+    const o = this.orbit;
+    o.yaw = 0; o.pitch = 0; o.zoom = 1; o.world = false;
+    this.toast('Kamera zurückgesetzt');
+  }
+
   cycleCamera() {
+    this.orbit.yaw = 0; this.orbit.pitch = 0; this.orbit.zoom = 1; this.orbit.world = false;
     this.camMode = (this.camMode + 1) % 3;
     this.cb.onSetting?.('camera', this.camMode);
     this.toast(['Kamera: Verfolger', 'Kamera: Nah', this.isCar ? 'Kamera: Cockpit' : 'Kamera: Helm'][this.camMode]);
@@ -420,7 +505,7 @@ export class Ride {
     let a = F / p.m;
     if (v > 0.2) a -= brakeDec;
     else if (inp.brake > 0.5 && inp.gas < 0.1 && !this.locked) a = (-(this.isCar ? 5 : 2.2) - v) * 2;
-    else if (v < 0 && inp.brake < 0.5) a = -v * 3;
+    else if (v < 0 && inp.brake < 0.5 && inp.gas < 0.1) a = -v * 3;
     if (s.offroad) {
       const cap = (55 + spec.offroad * 110) / 3.6 * (spec.type === 'bicycle' ? 0.5 : 1);
       if (s.v > cap) a = Math.min(a, -(2 + (s.v - cap) * 0.35) * (1 - spec.offroad * 0.5));
@@ -429,7 +514,7 @@ export class Ride {
     s.v += a * dt;
     if (inp.brake > 0.5 && inp.gas < 0.1) s.v = Math.max(s.v, this.isCar ? -5 : -2.2);
     else if (s.v < 0 && v >= 0) s.v = 0;
-    if (this.locked) s.v = 0;
+    if (this.locked || Math.abs(s.v) < 1e-4) s.v = this.locked ? 0 : s.v < 0 && inp.gas > 0.1 ? 0 : s.v;
 
     // Gänge & Drehzahl
     const gt = p.gearTop;
@@ -473,15 +558,21 @@ export class Ride {
       s.heading -= (yawLean * smoothstep(0.5, 6, vs) + yawKin) * dt;
       s.steer = damp(s.steer, lowSteer + inp.steer * 0.05, 10, dt);
       // Wheelie
+      // Wheelie: mit allen Zweirädern (Motorrad, E-Scooter, Fahrrad) – Shift + Gas
       const pw = spec.ps / (spec.kg + 80);
-      const canWheelie = (pw > 0.12 || spec.style === 'bmx' || spec.style === 'mtb') && s.v > 1 && s.v < p.vmax * 0.8;
+      const canWheelie = s.v > 0.8 && s.crashT <= 0;
       let torque = -6 * s.pitch - 2.6 * s.pitchV;
-      if (inp.wheelie && inp.gas > 0.5 && canWheelie) torque += 9 * Math.min(1.6, Math.max(pw * 2.2, 0.75));
+      if (inp.wheelie && canWheelie) {
+        // Gleichgewichtspunkt ~0.5–0.75 rad; mit Gas steiler, ohne Gas kippt es langsam zurück
+        const k = 0.34 + Math.min(0.22, pw * 0.6) + inp.gas * 0.12;
+        torque += 9 * k + (s.pitch < 0.05 ? 4 : 0);
+      }
       if (inp.brake > 0.5) torque -= 6;
       s.pitchV += torque * dt;
       s.pitch += s.pitchV * dt;
       if (s.pitch < 0) { s.pitch = 0; s.pitchV = Math.max(0, s.pitchV); }
       if (s.pitch > 0.95) { s.pitch = 0.95; s.pitchV = Math.min(0, s.pitchV); }
+      s.wheelieT = s.pitch > 0.22 ? (s.wheelieT || 0) + dt : 0;
       if (s.offroad && vs > 16 && Math.abs(s.lean) > maxLeanGrip * 0.98 && spec.offroad < 0.5 && Math.random() < dt * 0.6) this.crash();
     }
 
@@ -563,18 +654,46 @@ export class Ride {
 
   // ---------- Kamera ----------
   _camera(dt) {
-    const s = this.state, cam = this.camera;
+    const s = this.state, cam = this.camera, o = this.orbit;
     const fx = Math.sin(s.heading), fz = Math.cos(s.heading);
     const speedK = clamp(Math.abs(s.v) / 70, 0, 1);
+    // ohne Ziehen dreht die Kamera nach ein paar Sekunden zurück hinter das Fahrzeug
+    o.idle += dt;
+    if (!this._drag && !o.world && o.idle > 2.5 && Math.abs(s.v) > 2) {
+      o.yaw = damp(o.yaw, 0, 1.6, dt); o.pitch = damp(o.pitch, 0, 1.6, dt);
+    }
+    if (this.keys.has('KeyQ')) { o.yaw += dt * 1.8; o.idle = 0; }
+    if (this.keys.has('KeyE')) { o.yaw -= dt * 1.8; o.idle = 0; }
+    const head = this.model.riderHead;
+    const fog = this.scene.fog;
+    if (o.world) {
+      // Weltansicht: ganze Strecke von oben, frei drehbar
+      if (head) head.visible = true;
+      const w = this.world, r = w.flatR;
+      const D = r * 1.25 * o.zoom;
+      const el = clamp(0.95 + o.pitch * 0.6, 0.25, 1.5);
+      const yaw = o.yaw + Math.PI * 0.25;
+      cam.fov = damp(cam.fov, 55, 4, dt); cam.updateProjectionMatrix();
+      cam.position.set(Math.sin(yaw) * Math.cos(el) * D, Math.sin(el) * D + 20, Math.cos(yaw) * Math.cos(el) * D);
+      cam.lookAt(0, 0, 0);
+      if (fog && this.baseFog) fog.density = this.baseFog * 0.15;
+      const bs = D * 0.012;
+      this.beacon.visible = true;
+      this.beacon.scale.setScalar(bs);
+      this.beacon.position.set(s.x, 3 + bs * 1.4 + Math.sin(this.time * 4) * bs * 0.3, s.z);
+      this.camInit = false;
+      return;
+    }
+    this.beacon.visible = false;
+    if (fog && this.baseFog) fog.density = this.baseFog / Math.max(1, Math.sqrt(o.zoom));
     this.fov = damp(this.fov, (this.camMode === 2 ? 70 : 60) + speedK * 16, 3, dt);
     cam.fov = this.fov; cam.updateProjectionMatrix();
-    const head = this.model.riderHead;
     if (this.camMode === 2 && head) {
       this.root.updateMatrixWorld(true);
       const p = new THREE.Vector3(0, this.isCar ? 0.02 : 0.05, this.isCar ? 0.05 : 0.1);
       head.localToWorld(p);
       cam.position.copy(p);
-      cam.rotation.set(-0.08 + s.pitch * 0.8, s.heading + Math.PI, s.lean * (this.isCar ? 0.5 : 0.75), 'YXZ');
+      cam.rotation.set(-0.08 + s.pitch * 0.8 - o.pitch * 0.8, s.heading + Math.PI + o.yaw, s.lean * (this.isCar ? 0.5 : 0.75), 'YXZ');
       head.visible = false;
       return;
     }
@@ -582,6 +701,20 @@ export class Ride {
     const big = this.isCar ? (this.model.dims.L || 4.5) : 0;
     const dist = this.camMode === 0 ? (this.isCar ? 4 + big : 5.6) + speedK * 1.4 : (this.isCar ? 2.5 + big * 0.75 : 3.6) + speedK * 0.6;
     const h = this.camMode === 0 ? (this.isCar ? 2.7 : 2.1) : (this.isCar ? 2.0 : 1.55);
+    const lookY = (this.isCar ? 1.1 : 0.95) + s.pitch * 0.6;
+    const orbiting = Math.abs(o.yaw) > 0.02 || Math.abs(o.pitch) > 0.02 || Math.abs(o.zoom - 1) > 0.02;
+    if (orbiting) {
+      // frei um das Fahrzeug drehen
+      const D = Math.hypot(dist, h - lookY) * o.zoom;
+      const el = clamp(Math.atan2(h - lookY, dist) + o.pitch, -0.12, 1.5);
+      const yaw = s.heading + Math.PI + o.yaw;
+      cam.position.set(s.x + Math.sin(yaw) * Math.cos(el) * D, lookY + Math.sin(el) * D, s.z + Math.cos(yaw) * Math.cos(el) * D);
+      const gy = this.world.heightAt(cam.position.x, cam.position.z) + 0.6;
+      if (cam.position.y < gy) cam.position.y = gy;
+      cam.lookAt(s.x, lookY, s.z);
+      this.camPos.copy(cam.position);
+      return;
+    }
     const want = new THREE.Vector3(s.x - fx * dist, h, s.z - fz * dist);
     if (!this.camInit) { this.camPos.copy(want); this.camInit = true; }
     this.camPos.x = damp(this.camPos.x, want.x, 6, dt);
@@ -594,7 +727,7 @@ export class Ride {
     const shake = (s.offroad ? 0.03 * (1 - this.spec.offroad * 0.7) * Math.min(1, Math.abs(s.v) / 15) : 0) + speedK * speedK * 0.006;
     cam.position.x += (Math.random() - 0.5) * shake;
     cam.position.y += (Math.random() - 0.5) * shake;
-    cam.lookAt(s.x + fx * 2.5, (this.isCar ? 1.1 : 0.95) + s.pitch * 0.6, s.z + fz * 2.5);
+    cam.lookAt(s.x + fx * 2.5, lookY, s.z + fz * 2.5);
     if (!this.isCar) cam.rotateZ(s.lean * 0.18);
   }
 
@@ -628,7 +761,14 @@ export class Ride {
     $('hud-lean-label').textContent = this.isCar ? 'Grip' : 'Schräglage';
     $('hud-surface').textContent = s.offroad ? 'Gelände' : 'Asphalt';
     $('hud-surface').classList.toggle('warn', s.offroad);
-    if (this.race) {
+    if (this.race?.level) {
+      const r = this.race;
+      $('hud-pos').textContent = r.level;
+      const left = r.t0 === null ? r.limit : r.finished !== null ? r.limit - r.finished : Math.max(0, r.limit - (this.time - r.t0));
+      $('hud-racelap').textContent = formatTime(left).replace(/\d\d$/, '');
+      $('hud-racelap').classList.toggle('warn', left < 10);
+      $('hud-standings').innerHTML = `<div><span>★</span><b>${formatTime(r.limit * 0.62)}</b></div><div><span>★★</span><b>${formatTime(r.limit * 0.8)}</b></div>`;
+    } else if (this.race) {
       const st = this.standings();
       const me = st.findIndex((p) => p.me);
       $('hud-pos').textContent = `${me + 1}/${st.length}`;
@@ -720,6 +860,9 @@ export class Ride {
     removeEventListener('keydown', this._kd);
     removeEventListener('keyup', this._ku);
     removeEventListener('blur', this._blur);
+    const cv = this.renderer.domElement;
+    cv.removeEventListener('pointerdown', this._pd); cv.removeEventListener('wheel', this._wh);
+    removeEventListener('pointermove', this._pm); removeEventListener('pointerup', this._pu); removeEventListener('pointercancel', this._pu);
     this._touchHandlers.forEach(([el, on, off]) => {
       el.removeEventListener('pointerdown', on); el.removeEventListener('pointerup', off);
       el.removeEventListener('pointerleave', off); el.removeEventListener('pointercancel', off);

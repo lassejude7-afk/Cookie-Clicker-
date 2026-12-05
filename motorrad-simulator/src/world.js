@@ -52,7 +52,7 @@ export class World {
     const ph = rnd() * 6;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      const base = d.R + d.a2 * Math.sin(2 * a + ph) + d.a3 * Math.cos(3 * a + ph * 0.5);
+      const base = d.R + d.a2 * Math.sin(2 * a + ph) + d.a3 * Math.cos(3 * a + ph * 0.5) + (d.a4 || 0) * Math.sin(4 * a + ph * 1.3);
       let r = base + (rnd() - 0.5) * d.jit;
       if (i === 0 || i === 1 || i === n - 1) r = base;
       ctrl.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));

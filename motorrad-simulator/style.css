@@ -300,3 +300,11 @@ form input:focus { border-color: var(--accent); }
   .ride-opts .opt:nth-child(n+3) { display: none; }
   .btn.go { padding: 10px; font-size: 18px; }
 }
+.stars { font-size: 46px; color: #ffd34d; letter-spacing: 6px; text-shadow: 0 2px 18px rgba(255, 200, 0, 0.5); margin-bottom: 6px; }
+.stars span { color: rgba(255, 255, 255, 0.15); text-shadow: none; }
+#hud-racelap.warn { color: var(--bad); }
+.rr-btns { flex-wrap: wrap; }
+#race-results p { line-height: 1.5; }
+.lvl-lock { color: var(--muted); }
+#app canvas { touch-action: none; }
+.chips.none { display: none; }

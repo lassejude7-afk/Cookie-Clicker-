@@ -128,7 +128,7 @@ export function ratings(b) {
 
 export function powerLabel(b) {
   if (b.type === 'bicycle' && !b.electric) return [Math.round(b.ps * 735.5) + ' W', 'Beinkraft'];
-  if (b.ps < 10) return [Math.round(b.ps * 735.5) + ' W', 'Motor'];
+  if (b.ps < 10 && b.type !== 'moto') return [Math.round(b.ps * 735.5) + ' W', 'Motor'];
   return [Math.round(b.ps), 'PS'];
 }
 
