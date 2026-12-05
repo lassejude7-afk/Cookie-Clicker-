@@ -1,7 +1,7 @@
 // Vorschaubilder für den Shop (werden nach und nach gerendert)
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/addons/RoomEnvironment.js';
-import { createBikeModel } from './bikeModel.js';
+import { createVehicleModel as createBikeModel } from './vehicleModel.js';
 
 let renderer, scene, camera;
 const cache = new Map();
@@ -44,6 +44,10 @@ function pump() {
   const c = box.getCenter(new THREE.Vector3());
   m.group.position.x -= c.x * 0.5;
   m.group.position.z -= c.z;
+  const size = box.getSize(new THREE.Vector3());
+  const f = Math.max(1, Math.max(size.z, size.y * 1.6) / 2.2);
+  camera.position.set(3.6 * f, 1.45 * f, 3.2 * f);
+  camera.lookAt(0, size.y * 0.45, 0);
   scene.add(m.group);
   renderer.render(scene, camera);
   const url = renderer.domElement.toDataURL('image/png');

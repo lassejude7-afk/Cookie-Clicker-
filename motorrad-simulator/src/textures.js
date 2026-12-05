@@ -149,3 +149,51 @@ export function bannerTexture(renderer, text, bg = '#111', fg = '#fff') {
   g.fillText(text, 512, 68);
   return finish(c, renderer, false);
 }
+
+export function sandTexture(renderer) {
+  const rnd = mulberry32(21);
+  const S = 512;
+  const [c, g] = canvas(S, S);
+  g.fillStyle = '#d8b884';
+  g.fillRect(0, 0, S, S);
+  // Rippel
+  for (let y = 0; y < S; y += 6) {
+    g.strokeStyle = `rgba(150,110,60,${0.05 + rnd() * 0.08})`;
+    g.lineWidth = 2;
+    g.beginPath();
+    for (let x = 0; x <= S; x += 16) g.lineTo(x, y + Math.sin(x * 0.05 + y) * 2);
+    g.stroke();
+  }
+  speckle(g, S, S, 30000, ['#cfae78', '#e3c896', '#b89462', '#ecd6a8'], rnd, [1, 2]);
+  return finish(c, renderer);
+}
+
+export function snowTexture(renderer) {
+  const rnd = mulberry32(22);
+  const S = 512;
+  const [c, g] = canvas(S, S);
+  g.fillStyle = '#eef3f8';
+  g.fillRect(0, 0, S, S);
+  speckle(g, S, S, 20000, ['#e1e9f2', '#ffffff', '#d6e0ec', '#f6f9fc'], rnd, [1, 3]);
+  return finish(c, renderer);
+}
+
+// Hausfassade: Kachel = 1 Fenster (4 m breit, 3.5 m hoch)
+export function facadeTexture(renderer, lit) {
+  const rnd = mulberry32(lit ? 31 : 30);
+  const [c, g] = canvas(256, 256);
+  g.fillStyle = lit ? '#000' : '#8d9198';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    const x = i * 64, y = j * 64;
+    if (lit) {
+      g.fillStyle = rnd() < 0.45 ? `hsl(${35 + rnd() * 15},90%,${50 + rnd() * 25}%)` : '#000';
+    } else {
+      const sh = 25 + rnd() * 25;
+      g.fillStyle = `rgb(${sh},${sh + 10},${sh + 22})`;
+    }
+    g.fillRect(x + 12, y + 14, 40, 38);
+    if (!lit) { g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(x + 12, y + 14, 40, 6); }
+  }
+  return finish(c, renderer);
+}

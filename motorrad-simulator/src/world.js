@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Sky } from '../vendor/addons/Sky.js';
 import { mulberry32, makeNoise2D, smoothstep } from './util.js';
 import * as TX from './textures.js';
+import { trackById, THEMES } from './tracks.js';
 
 export const ROAD_HALF = 7;
 const TIMES = {
@@ -12,15 +13,21 @@ const TIMES = {
 };
 
 export class World {
-  constructor(renderer, time = 'day', quality = 'high') {
+  constructor(renderer, time = 'day', quality = 'high', trackId = 'alpenring') {
     this.renderer = renderer;
+    this.def = trackById(trackId);
+    this.trackId = this.def.id;
+    this.theme = THEMES[this.def.theme];
+    this.gripMul = this.theme.grip;
     this.time = time;
     this.quality = quality;
     this.scene = new THREE.Scene();
     this.obstacles = new Map(); // Raster für Kollisionen
     this.cell = 20;
     this.disposables = [];
-    const T = TIMES[time] || TIMES.day;
+    const T = { ...(TIMES[time] || TIMES.day) };
+    if (this.theme.fogMul) T.fogD *= this.theme.fogMul;
+    if (this.theme.fogDay && time === 'day') T.fog = this.theme.fogDay;
     this.T = T;
 
     this._buildTrack();
@@ -30,20 +37,24 @@ export class World {
     this._buildRoad();
     this._buildStartArea();
     this._buildLamps();
-    this._buildTrees();
-    this._buildVillage();
+    if (this.theme.city) this._buildCity();
+    if (this.theme.flora === 'desert') this._buildDesert(); else this._buildTrees();
+    if (this.theme.village) this._buildVillage();
     this._buildCoins();
   }
 
   // ---------- Strecke ----------
   _buildTrack() {
-    const rnd = mulberry32(42);
+    const d = this.def;
+    const rnd = mulberry32(d.seed);
     const ctrl = [];
-    const n = 20;
+    const n = d.n;
+    const ph = rnd() * 6;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      let r = 560 + 140 * Math.sin(2 * a + 0.6) + 70 * Math.cos(3 * a) + (rnd() - 0.5) * 120;
-      if (i === 0 || i === 1 || i === n - 1) r = 560 + 140 * Math.sin(0.6 + 2 * a);
+      const base = d.R + d.a2 * Math.sin(2 * a + ph) + d.a3 * Math.cos(3 * a + ph * 0.5);
+      let r = base + (rnd() - 0.5) * d.jit;
+      if (i === 0 || i === 1 || i === n - 1) r = base;
       ctrl.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
     }
     const curve = new THREE.CatmullRomCurve3(ctrl, true, 'centripetal', 0.5);
@@ -70,6 +81,10 @@ export class World {
       curv[i] = cross / 8; // ~ 1/Radius
     }
     this.track = { px, pz, tx, tz, s, curv, N, length: acc };
+    let maxR = 0;
+    for (let i = 0; i < N; i++) maxR = Math.max(maxR, Math.hypot(px[i], pz[i]));
+    this.flatR = maxR + 230;
+    this.worldR = this.flatR - 12;
   }
 
   // nächster Streckenpunkt (lokale Suche um hint)
@@ -187,10 +202,17 @@ export class World {
   // ---------- Gelände ----------
   heightAt(x, z) {
     const r = Math.hypot(x, z);
-    if (r < 1050) return 0;
-    const n = this.noise(x * 0.0012, z * 0.0012);
+    const F = this.flatR;
+    if (r < F) return 0;
+    const n = this.noise(x * 0.0016, z * 0.0016);
     const ridged = 1 - Math.abs(n * 2 - 1);
-    return smoothstep(1050, 1900, r) * (Math.pow(ridged, 1.6) * 520 + n * 140) + smoothstep(1500, 3200, r) * 260;
+    const k = this.theme.mtn;
+    if (this.theme.flora === 'desert') {
+      // Tafelberge
+      const mesa = smoothstep(0.52, 0.58, n) * 260 + smoothstep(0.3, 0.6, n) * 40;
+      return smoothstep(F, F + 500, r) * mesa * k + smoothstep(F + 300, F + 2500, r) * 200;
+    }
+    return smoothstep(F, F + 800, r) * (Math.pow(ridged, 1.6) * 480 + n * 130) * k + smoothstep(F + 400, F + 2400, r) * 240 * k;
   }
 
   _buildGround() {
@@ -207,14 +229,16 @@ export class World {
       const h = this.heightAt(x, z);
       pos.setY(i, h);
       const v = det(x * 0.004, z * 0.004);
-      if (h > 380) c.setRGB(1.6, 1.6, 1.65);
-      else if (h > 140) c.setRGB(0.75 + v * 0.2, 0.7 + v * 0.2, 0.62 + v * 0.2);
-      else c.setRGB(0.8 + v * 0.45, 0.85 + v * 0.35, 0.75 + v * 0.25);
+      const th = this.theme;
+      if (h > 360 * th.mtn || (th.snowy && h > 60)) c.setRGB(...th.peak);
+      else if (h > 120 * th.mtn) c.setRGB(th.rock[0] + v * 0.2, th.rock[1] + v * 0.2, th.rock[2] + v * 0.2);
+      else c.setRGB(th.tint[0] + v * 0.45, th.tint[1] + v * 0.35, th.tint[2] + v * 0.25);
       colors.set([c.r, c.g, c.b], i * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     g.computeVertexNormals();
-    const tex = TX.grassTexture(this.renderer);
+    const gt = this.theme.ground;
+    const tex = gt === 'sand' ? TX.sandTexture(this.renderer) : gt === 'snow' ? TX.snowTexture(this.renderer) : TX.grassTexture(this.renderer);
     tex.repeat.set(size / 9, size / 9);
     const mat = new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 0.95, metalness: 0 });
     const ground = new THREE.Mesh(g, mat);
@@ -277,7 +301,7 @@ export class World {
     sg.setAttribute('uv', new THREE.Float32BufferAttribute(suv, 2));
     sg.setIndex(si); sg.computeVertexNormals();
     const dirt = TX.dirtTexture(this.renderer);
-    const shoulder = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ map: dirt, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 }));
+    const shoulder = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ map: dirt, color: this.theme.sidewalk ? 0x9a9a9a : this.theme.snowy ? 0xd8dee6 : 0xffffff, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 }));
     shoulder.receiveShadow = true;
     this.scene.add(shoulder);
     const cg = new THREE.BufferGeometry();
@@ -321,25 +345,27 @@ export class World {
   // ---------- Bäume ----------
   _buildTrees() {
     const rnd = mulberry32(99);
-    const count = this.quality === 'low' ? 1400 : 3200;
+    const count = Math.round((this.quality === 'low' ? 1100 : 2400) * this.theme.trees);
+    const RR = this.flatR * 1.75;
     const pine = [], leafy = [];
     let tries = 0;
     while (pine.length + leafy.length < count && tries < count * 6) {
       tries++;
       const a = rnd() * Math.PI * 2;
-      const r = Math.sqrt(rnd()) * 1700;
+      const r = Math.sqrt(rnd()) * RR;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       // Wälder-Cluster bevorzugen
-      if (this.noise(x * 0.004 + 3, z * 0.004) < 0.42 && rnd() < 0.75) continue;
+      if (this.theme.trees < 2 && this.noise(x * 0.004 + 3, z * 0.004) < 0.42 && rnd() < 0.75) continue;
       if (Math.hypot(x - this.startPos.x, z - this.startPos.z) < 90) continue;
-      if (Math.hypot(x, z) < 160) continue; // Dorf
+      if (this.theme.village && Math.hypot(x, z) < 160) continue; // Dorf
+      if (this.collide(x, z, 3)) continue;
       if (!this._farFromRoad(x, z, 16)) continue;
       const y = this.heightAt(x, z);
       if (y > 300) continue;
       const sc = 0.7 + rnd() * 0.8;
       const item = { x, y, z, sc, rot: rnd() * Math.PI * 2, tint: rnd() };
-      (rnd() < 0.55 ? pine : leafy).push(item);
-      if (r < 1050) this._addObstacle(x, z, 0.6 * sc);
+      (rnd() < this.theme.pine ? pine : leafy).push(item);
+      if (r < this.flatR) this._addObstacle(x, z, 0.6 * sc);
     }
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
     const col = new THREE.Color();
@@ -362,7 +388,8 @@ export class World {
       return im;
     };
     addInst(trunkG, trunkM, pine);
-    for (const cg of coneG) addInst(cg, pineM, pine, (t, c) => c.setHSL(0.3 + t.tint * 0.06, 0.45, 0.5 + t.tint * 0.25));
+    const snowy = this.theme.snowy;
+    for (const cg of coneG) addInst(cg, pineM, pine, (t, c) => snowy ? c.setHSL(0.55, 0.15, 1.6 + t.tint * 0.4) : c.setHSL(0.3 + t.tint * 0.06, 0.45, 0.5 + t.tint * 0.25));
     // Laubbäume
     const lt = new THREE.CylinderGeometry(0.2, 0.32, 3.2, 7); lt.translate(0, 1.6, 0);
     addInst(lt, trunkM, leafy);
@@ -376,7 +403,89 @@ export class World {
     crown.computeVertexNormals();
     crown.translate(0, 4.6, 0);
     const leafM = new THREE.MeshStandardMaterial({ color: 0x4f7a2e, roughness: 0.85, flatShading: true });
-    addInst(crown, leafM, leafy, (t, c) => c.setHSL(0.22 + t.tint * 0.08, 0.5, 0.55 + t.tint * 0.25));
+    addInst(crown, leafM, leafy, (t, c) => snowy ? c.setHSL(0.55, 0.1, 1.5) : c.setHSL(0.22 + t.tint * 0.08, 0.5, 0.55 + t.tint * 0.25));
+  }
+
+  // ---------- Wüste: Kakteen und Felsen ----------
+  _buildDesert() {
+    const rnd = mulberry32(55);
+    const cact = [], rocks = [];
+    const RR = this.flatR * 1.6;
+    for (let k = 0; k < 2600 && cact.length + rocks.length < 1100; k++) {
+      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * RR;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (Math.hypot(x - this.startPos.x, z - this.startPos.z) < 90) continue;
+      if (!this._farFromRoad(x, z, 15) || this.collide(x, z, 3)) continue;
+      const y = this.heightAt(x, z);
+      const item = { x, y, z, sc: 0.6 + rnd() * 0.9, rot: rnd() * 6.28, tint: rnd() };
+      if (rnd() < 0.55) { cact.push(item); if (r < this.flatR) this._addObstacle(x, z, 0.5 * item.sc); }
+      else { item.sc *= 1.8; rocks.push(item); if (r < this.flatR) this._addObstacle(x, z, 1.4 * item.sc); }
+    }
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
+    const inst = (geo, mat, list, colFn) => {
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach((t, i) => { q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.rot); m.compose(p.set(t.x, t.y, t.z), q, s.setScalar(t.sc)); im.setMatrixAt(i, m); if (colFn) { colFn(t, col); im.setColorAt(i, col); } });
+      im.castShadow = im.receiveShadow = true; this.scene.add(im);
+    };
+    const cm = new THREE.MeshStandardMaterial({ color: 0x4f7d3a, roughness: 0.8 });
+    const trunk = new THREE.CapsuleGeometry(0.35, 3.2, 4, 10); trunk.translate(0, 1.95, 0);
+    const armL = new THREE.CapsuleGeometry(0.22, 1.1, 4, 8); armL.translate(-0.75, 2.2, 0);
+    const armLb = new THREE.CapsuleGeometry(0.2, 0.5, 4, 8); armLb.rotateZ(Math.PI / 2); armLb.translate(-0.45, 1.65, 0);
+    const armR = new THREE.CapsuleGeometry(0.2, 0.9, 4, 8); armR.translate(0.7, 2.7, 0);
+    const armRb = new THREE.CapsuleGeometry(0.18, 0.45, 4, 8); armRb.rotateZ(Math.PI / 2); armRb.translate(0.42, 2.25, 0);
+    const cc = (t, c) => c.setHSL(0.28 + t.tint * 0.05, 0.4, 0.45 + t.tint * 0.2);
+    for (const g of [trunk, armL, armLb, armR, armRb]) inst(g, cm, cact, cc);
+    const rock = new THREE.DodecahedronGeometry(1, 0);
+    const rp = rock.attributes.position, pr = mulberry32(8);
+    for (let i = 0; i < rp.count; i++) rp.setXYZ(i, rp.getX(i) * (0.8 + pr() * 0.5), rp.getY(i) * (0.5 + pr() * 0.3), rp.getZ(i) * (0.8 + pr() * 0.5));
+    rock.computeVertexNormals();
+    inst(rock, new THREE.MeshStandardMaterial({ color: 0xb46a42, roughness: 0.95, flatShading: true }), rocks, (t, c) => c.setHSL(0.05 + t.tint * 0.04, 0.45, 0.45 + t.tint * 0.2));
+  }
+
+  // ---------- Stadt: Häuser entlang der Strecke ----------
+  _buildCity() {
+    const rnd = mulberry32(77);
+    const { px, pz, tx, tz, N } = this.track;
+    const day = TX.facadeTexture(this.renderer, false);
+    const lit = TX.facadeTexture(this.renderer, true);
+    const night = this.time === 'night', dusk = this.time === 'sunset';
+    const wallCols = [0xc9c4bb, 0xb9bec6, 0xd9cbb2, 0x9aa3ad, 0xe2ddd3, 0x8f8a84];
+    const mats = wallCols.map((c) => new THREE.MeshStandardMaterial({ color: c, map: day, emissive: 0xffffff, emissiveMap: lit, emissiveIntensity: night ? 1.4 : dusk ? 0.5 : 0, roughness: 0.75, metalness: 0.1 }));
+    const roofM = new THREE.MeshStandardMaterial({ color: 0x3a3c40, roughness: 0.9 });
+    const placed = [];
+    const tryPlace = (x, z, w, d, h, ang) => {
+      const hs = Math.max(w, d) / 2;
+      if (Math.hypot(x - this.startPos.x, z - this.startPos.z) < 70 + hs) return;
+      if (!this._farFromRoad(x, z, ROAD_HALF + 5 + hs)) return;
+      for (const b of placed) if (Math.hypot(b.x - x, b.z - z) < b.hs + hs + 3) return;
+      placed.push({ x, z, hs });
+      const g = new THREE.BoxGeometry(w, h, d);
+      const uv = g.attributes.uv;
+      const faces = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+      for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) {
+        const i = f * 4 + v;
+        uv.setXY(i, uv.getX(i) * faces[f][0] / 16, uv.getY(i) * faces[f][1] / 14);
+      }
+      const m = mats[placed.length % mats.length];
+      const mesh = new THREE.Mesh(g, [m, m, roofM, roofM, m, m]);
+      mesh.position.set(x, h / 2, z);
+      mesh.rotation.y = ang;
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.scene.add(mesh);
+      for (let k = -1; k <= 1; k++) this._addObstacle(x + Math.sin(ang) * k * d * 0.3, z + Math.cos(ang) * k * d * 0.3, hs * 0.75);
+    };
+    for (let i = 0; i < N; i += 9) {
+      for (const side of [1, -1]) {
+        const w = 12 + rnd() * 14, d = 12 + rnd() * 14;
+        const h = 8 + Math.pow(rnd(), 1.6) * 55;
+        const off = ROAD_HALF + 7 + Math.max(w, d) / 2 + rnd() * 6;
+        const nx = -tz[i] * side, nz = tx[i] * side;
+        tryPlace(px[i] + nx * off, pz[i] + nz * off, w, d, h, Math.atan2(tx[i], tz[i]));
+        // zweite Reihe, höher
+        const off2 = off + 30 + rnd() * 10;
+        tryPlace(px[i] + nx * off2, pz[i] + nz * off2, w, d, h * 1.5 + 10, Math.atan2(tx[i], tz[i]));
+      }
+    }
   }
 
   // ---------- Laternen ----------

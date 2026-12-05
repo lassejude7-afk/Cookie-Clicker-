@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Moto Sim – Motorrad-Simulator</title>
+  <title>Moto Sim – Fahr-Simulator</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -22,7 +22,7 @@
   <div id="login" class="screen">
     <div class="login-card glass">
       <div class="logo big">MOTO<span>SIM</span></div>
-      <p class="tagline">100 Motorräder. Eine Rennstrecke. Dein Weg zum Hyperbike.</p>
+      <p class="tagline">218 Fahrzeuge · 6 Strecken · Online-Rennen mit Freunden</p>
       <form id="login-form" autocomplete="on">
         <label>Spielername<input id="login-name" name="username" maxlength="16" autocomplete="username" required></label>
         <label>Passwort<input id="login-pass" name="password" type="password" autocomplete="current-password" required></label>
@@ -38,8 +38,9 @@
     <header class="topbar">
       <div class="logo">MOTO<span>SIM</span></div>
       <nav class="mainnav">
-        <button class="navbtn active" data-view="garage">🏍️ Garage</button>
-        <button class="navbtn" data-view="shop">🛒 Händler <small>100</small></button>
+        <button class="navbtn active" data-view="garage">🏠 Garage</button>
+        <button class="navbtn" data-view="shop">🛒 Händler <small id="nav-count">218</small></button>
+        <button class="navbtn" data-view="online">🌐 Online <small id="nav-online" class="hidden">0</small></button>
         <button class="navbtn" data-view="stats">📊 Profil</button>
         <button class="navbtn admin hidden" id="admin-btn">🛠️ Admin</button>
       </nav>
@@ -64,9 +65,47 @@
           </select>
           <label class="chk"><input type="checkbox" id="shop-afford"> nur leistbar</label>
         </div>
+        <div class="cats" id="cat-tabs"></div>
         <div class="chips" id="class-chips"></div>
       </div>
       <div class="grid" id="bike-grid"></div>
+      <div class="online-view hidden" id="online-view">
+        <div class="net-status" id="net-status">Verbinde …</div>
+        <div id="net-lobby">
+          <div class="net-card">
+            <h3>🌍 Öffentlicher Server</h3>
+            <p>Jeder, der das Spiel gerade offen hat, kann hier mitfahren. <b id="net-public-count">0</b> Spieler drin.</p>
+            <button class="btn primary wide" id="net-join-public">Beitreten</button>
+          </div>
+          <div class="net-card">
+            <h3>🔒 Privater Server</h3>
+            <p>Erstelle einen Server und gib deinen Freunden den Code.</p>
+            <button class="btn wide" id="net-create">Privaten Server erstellen</button>
+            <div class="net-code-row"><input id="net-code" maxlength="5" placeholder="CODE" autocomplete="off"><button class="btn" id="net-join-code">Beitreten</button></div>
+          </div>
+          <div class="net-card">
+            <h3>👥 Gerade online <span id="net-online-count"></span></h3>
+            <div class="net-list" id="net-online-list"></div>
+          </div>
+        </div>
+        <div id="net-server" class="hidden">
+          <div class="net-card">
+            <div class="net-head"><h3 id="net-srv-title">Server</h3><button class="btn ghost small" id="net-leave">Verlassen</button></div>
+            <p id="net-srv-sub"></p>
+            <div class="net-list" id="net-srv-list"></div>
+          </div>
+          <div class="net-card">
+            <h3>🏁 Rennen</h3>
+            <div class="arow"><label>Strecke <select id="net-track"></select></label></div>
+            <div class="arow"><label>Runden <select id="net-laps"><option>1</option><option>2</option><option selected>3</option><option>5</option><option>10</option></select></label>
+            <label>Zeit <select id="net-time"><option value="day">Tag</option><option value="sunset">Abend</option><option value="night">Nacht</option></select></label></div>
+            <p class="muted small" id="net-host-note"></p>
+            <button class="btn primary wide" id="net-race">Rennen für alle starten</button>
+            <button class="btn wide" id="net-free" style="margin-top:8px">Frei fahren (andere sehen dich)</button>
+          </div>
+        </div>
+        <p class="hint">Online spielen geht nur in der geteilten Claude-Version: Schick deinen Freunden den Link (Teilen-Menü) – sie müssen bei Claude angemeldet sein. Die heruntergeladene Datei-Version läuft nur offline.</p>
+      </div>
       <div class="stats-view hidden" id="stats-view"></div>
     </aside>
 
@@ -82,6 +121,16 @@
 
     <section class="ride-box glass">
       <div class="ride-opts">
+        <div class="opt">
+          <span>Strecke</span>
+          <select id="opt-track" class="sel"></select>
+        </div>
+        <div class="opt">
+          <span>Modus</span>
+          <div class="seg" id="opt-mode">
+            <button data-v="free">🛣️ Frei fahren</button><button data-v="race">🏁 Rennen vs. KI</button>
+          </div>
+        </div>
         <div class="opt">
           <span>Tageszeit</span>
           <div class="seg" id="opt-time">
@@ -113,14 +162,24 @@
       <button class="btn ghost small" id="hud-pause">⏸ Pause</button>
     </div>
     <div id="hud-toast"></div>
+    <div id="hud-countdown"></div>
+    <div id="hud-race" class="glass hidden">
+      <div class="rrow"><span>Platz</span><b id="hud-pos">1/1</b><span>Runde</span><b id="hud-racelap">0/3</b></div>
+      <div id="hud-standings"></div>
+    </div>
+    <div id="race-results" class="glass hidden">
+      <h2 id="race-results-title">Ergebnis</h2>
+      <div id="race-results-list"></div>
+      <div class="rr-btns"><button class="btn" id="rr-continue">Weiterfahren</button><button class="btn primary" id="rr-lobby">Zur Lobby</button></div>
+    </div>
     <canvas id="minimap" width="190" height="190" class="glass"></canvas>
     <div class="speedo glass">
       <div class="bikename" id="hud-bike">-</div>
       <div class="speedrow"><b id="hud-speed">0</b><span>km/h</span><div class="gear" id="hud-gear">N</div></div>
       <div class="rpm"><div class="rpm-fill" id="hud-rpm-fill"></div></div>
-      <div class="sub"><span><b id="hud-rpm">0</b> U/min</span><span>Schräglage <b id="hud-lean">0°</b></span><span id="hud-surface">Asphalt</span></div>
+      <div class="sub"><span><b id="hud-rpm">0</b></span><span><em id="hud-lean-label">Schräglage</em> <b id="hud-lean">0°</b></span><span id="hud-surface">Asphalt</span></div>
     </div>
-    <div class="keys-help">W/↑ Gas · S/↓ Bremse · A/D Lenken · Leertaste Hinterradbremse · Shift Wheelie · C Kamera · R Reset · M Ton · Esc Pause</div>
+    <div class="keys-help">W/↑ Gas · S/↓ Bremse · A/D Lenken · Leertaste Handbremse · Shift Wheelie · C Kamera · R Reset · M Ton · Esc Pause</div>
     <div class="touch">
       <div class="tleft"><button data-touch="left">◀</button><button data-touch="right">▶</button></div>
       <div class="tright"><button data-touch="wheelie" class="sm">W</button><button data-touch="brake">⏹</button><button data-touch="gas" class="gas">▲</button></div>
@@ -163,7 +222,7 @@
             <button class="btn small" data-add="1000000">+1 Mio.</button>
           </div>
           <div class="arow">
-            <button class="btn small" id="admin-unlock">Alle 100 Motorräder freischalten</button>
+            <button class="btn small" id="admin-unlock">Alle Fahrzeuge freischalten</button>
             <button class="btn small" id="admin-lock">Garage zurücksetzen</button>
           </div>
         </section>
@@ -178,7 +237,7 @@
         </section>
         <section>
           <h3>Spieler <small id="admin-count"></small></h3>
-          <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Name</th><th>Münzen</th><th>Motorräder</th><th>Gefahren</th><th></th></tr></thead><tbody id="admin-users"></tbody></table></div>
+          <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Name</th><th>Münzen</th><th>Fahrzeuge</th><th>Gefahren</th><th></th></tr></thead><tbody id="admin-users"></tbody></table></div>
         </section>
       </div>
     </div>

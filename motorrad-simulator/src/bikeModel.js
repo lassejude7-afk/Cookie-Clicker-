@@ -76,11 +76,16 @@ function blob(parent, sx, sy, sz, mat, pos, rot, seg = 28) {
 }
 
 // glattes Seitenprofil (z,y-Punkte), extrudiert in der Breite
-function profile(parent, pts, width, mat, bevel = 0.045) {
-  const c = new THREE.CatmullRomCurve3(pts.map(([z, y]) => new THREE.Vector3(z, y, 0)), true, 'catmullrom', 0.5);
-  const shape = new THREE.Shape(c.getPoints(72).map((p) => new THREE.Vector2(p.x, p.y)));
+function profile(parent, pts, width, mat, bevel = 0.045, opts = {}) {
+  let shape;
+  if (opts.sharp) shape = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
+  else {
+    const c = new THREE.CatmullRomCurve3(pts.map(([z, y]) => new THREE.Vector3(z, y, 0)), true, 'catmullrom', 0.5);
+    shape = new THREE.Shape(c.getPoints(72).map((p) => new THREE.Vector2(p.x, p.y)));
+  }
+  for (const [hz, hy, hr] of opts.holes || []) { const h = new THREE.Path(); h.absarc(hz, hy, hr, 0, Math.PI * 2, true); shape.holes.push(h); }
   const d = Math.max(0.01, width - bevel * 2);
-  const g = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.6, bevelSegments: 6, curveSegments: 4 });
+  const g = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel * 0.6, bevelSegments: opts.bevelSegments ?? 6, curveSegments: 24 });
   g.translate(0, 0, -d / 2);
   g.rotateY(-Math.PI / 2);
   g.computeVertexNormals();
@@ -156,6 +161,8 @@ function classCfg(spec) {
     case 'motocross': return { ...base, Rf: 0.37, Rr: 0.34, twf: 0.05, twr: 0.07, rake: 26, forkLen: 1.0, seatY: 0.96, seatLen: 0.62, bars: 'mx', fairing: 'mx', exhaust: 'mx', torso: 16, tank: 'mx', light: 'none', tail: 'mx', frame: 'cradle' };
     case 'touring': return { ...base, Rf: 0.32, Rr: 0.32, twf: 0.065, twr: 0.09, rake: 27, forkLen: 0.8, seatY: 0.8, seatLen: 0.55, bars: 'flat', fairing: 'touring', exhaust: 'twin', torso: 6, light: 'fairing', tail: 'touring', frame: 'spar' };
     case 'cafe': return { ...base, twf: 0.055, twr: 0.075, rake: 25, seatY: 0.8, bars: 'clip', fairing: v === 0 ? 'bikini' : 'none', exhaust: 'twin', torso: 36, tank: 'long', tail: 'cafe', frame: 'cradle' };
+    case 'supermoto': return { ...base, Rf: 0.31, Rr: 0.31, twf: 0.06, twr: 0.085, rake: 26, forkLen: 0.95, seatY: 0.92, seatLen: 0.6, bars: 'mx', fairing: 'mx', exhaust: 'mx', torso: 14, tank: 'mx', light: 'adv', tail: 'mx', frame: 'cradle' };
+    case 'electric': return { ...base, light: v === 1 ? 'round' : 'twin', torso: v === 2 ? 40 : 22, bars: v === 2 ? 'clip' : 'flat', fairing: v === 2 ? 'full' : 'none', exhaust: 'none', frame: 'spar' };
     case 'scrambler': return { ...base, Rf: 0.35, Rr: 0.33, twf: 0.06, twr: 0.078, rake: 26, forkLen: 0.86, seatY: 0.83, seatLen: 0.5, bars: 'wide', exhaust: 'high', torso: 8, tank: 'normal', tail: 'flat', frame: 'cradle' };
   }
   return base;
@@ -358,7 +365,15 @@ export function createBikeModel(spec, opts = {}) {
   }
 
   // ---- Motor ----
-  if (spec.classId !== 'scooter') {
+  if (spec.electric) {
+    // Akku + Motor
+    const bat = box(frame, 0.3, 0.32, 0.5, M.engine, V(0, E.y + 0.02, E.z - 0.02));
+    bat.rotation.x = 0.1;
+    box(frame, 0.32, 0.03, 0.46, P.accent, V(0, E.y + 0.12, E.z - 0.02));
+    const mot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.22, 24), M.alu);
+    mot.rotation.z = Math.PI / 2;
+    add(frame, mot, V(0, E.y - 0.12, pivot.z + 0.08));
+  } else if (spec.classId !== 'scooter') {
     const ew = spec.cylinders >= 4 ? 0.34 : spec.cylinders === 2 ? 0.26 : 0.2;
     box(frame, ew, 0.24, 0.36, M.engine, V(0, E.y - 0.04, E.z));
     // Kurbelgehäusedeckel
@@ -755,3 +770,5 @@ export function disposeObject(obj) {
     }
   });
 }
+
+export { V, sharedMats, paintMat, add, tube, limb, box, blob, profile, makeWheel };

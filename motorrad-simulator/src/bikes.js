@@ -26,6 +26,11 @@ export const CLASSES = [
     lean: 47, grip: 1.03, brake: 8.8, offroad: 0.6, wheelbase: 1.46, series: ['Scrambler', 'Desert', 'Sled', 'Flat Track'] },
   { id: 'hyper', name: 'Hyperbike', count: 8, ps: [220, 360], kg: [175, 230], top: [320, 420], cc: [1000, 1500], price: [130000, 480000],
     lean: 60, grip: 1.3, brake: 10.8, offroad: 0.02, wheelbase: 1.45, series: ['Hyper', 'Tempest', 'Leviathan', 'Zenith'] },
+  // neu (hinten angehängt, damit alte Spielstände gleich bleiben)
+  { id: 'supermoto', name: 'Supermoto', count: 10, ps: [28, 78], kg: [105, 150], top: [120, 195], cc: [125, 700], price: [2600, 27000],
+    lean: 55, grip: 1.1, brake: 9.4, offroad: 0.5, wheelbase: 1.45, series: ['SM', 'Motard', 'Slide', 'Drift'] },
+  { id: 'electric', name: 'Elektro-Motorrad', count: 10, ps: [15, 240], kg: [100, 250], top: [95, 300], cc: [0, 0], price: [2400, 150000],
+    lean: 54, grip: 1.15, brake: 9.6, offroad: 0.1, wheelbase: 1.45, series: ['Volt', 'Spark', 'Ion', 'Surge'] },
 ];
 
 export const BRANDS = ['Velox', 'Nordvik', 'Strada', 'Ironhoof', 'Raptora', 'Tenzo', 'Aurion', 'Falcor', 'Brannigan', 'Kestrel', 'Montero', 'Sakura'];
@@ -56,11 +61,12 @@ function buildBikes() {
       if (id === 0) price = 0; // Startmotorrad gratis
       const brand = BRANDS[(ci * 5 + i * 7) % BRANDS.length];
       const series = c.series[i % c.series.length];
-      const name = `${brand} ${series} ${cc}`;
+      const electric = c.id === 'electric';
+      const name = electric ? `${brand} ${series} ${Math.round(ps * 0.7355)}` : `${brand} ${series} ${cc}`;
       const col = PALETTE[Math.floor(rnd() * PALETTE.length)];
       let acc = PALETTE[Math.floor(rnd() * PALETTE.length)];
       if (acc[1] === col[1]) acc = PALETTE[(PALETTE.indexOf(col) + 7) % PALETTE.length];
-      const cylinders = c.id === 'scooter' || c.id === 'motocross' ? 1
+      const cylinders = electric ? 0 : c.id === 'scooter' || c.id === 'supermoto' || c.id === 'motocross' ? 1
         : c.id === 'cruiser' || c.id === 'chopper' || c.id === 'cafe' || c.id === 'scrambler' ? 2
         : cc < 500 ? 2 : (c.id === 'touring' && rnd() < 0.5 ? 6 : 4);
       const redline = c.id === 'cruiser' || c.id === 'chopper' ? 5800 + rnd() * 800
@@ -76,8 +82,9 @@ function buildBikes() {
         offroad: c.offroad,
         wheelbase: c.wheelbase + (rnd() - 0.5) * 0.06,
         cylinders, redline: Math.round(redline / 100) * 100,
-        gears: c.id === 'scooter' ? 1 : c.id === 'motocross' ? 5 : 6,
-        wire: ['motocross', 'enduro', 'scrambler', 'cafe', 'chopper'].includes(c.id) ? rnd() < 0.85 : rnd() < 0.08,
+        type: 'moto', electric, sound: electric ? 'electric' : 'engine',
+        gears: c.id === 'scooter' || electric ? 1 : c.id === 'motocross' ? 5 : 6,
+        wire: ['motocross', 'supermoto', 'enduro', 'scrambler', 'cafe', 'chopper'].includes(c.id) ? rnd() < 0.85 : rnd() < 0.08,
         variant: Math.floor(rnd() * 3),
       });
       id++;

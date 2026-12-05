@@ -4,7 +4,8 @@ export class EngineAudio {
     const AC = window.AudioContext || window.webkitAudioContext;
     this.ctx = new AC();
     const ctx = this.ctx;
-    this.cyl = spec.cylinders;
+    this.cyl = spec.cylinders || 2;
+    this.mode = spec.sound || 'engine'; // engine | electric | pedal
     this.master = ctx.createGain();
     this.master.gain.value = 0.0;
     this.master.connect(ctx.destination);
@@ -22,7 +23,7 @@ export class EngineAudio {
     for (let i = 0; i < 1024; i++) { const x = (i / 1023) * 2 - 1; curve[i] = Math.tanh(x * 2.6); }
     shaper.curve = curve;
     this.filter = ctx.createBiquadFilter(); this.filter.type = 'lowpass'; this.filter.Q.value = 3;
-    this.engineGain = ctx.createGain(); this.engineGain.gain.value = 0.15;
+    this.engineGain = ctx.createGain(); this.engineGain.gain.value = this.mode === 'engine' ? 0.15 : 0;
     // Pulsieren (Zündfolge)
     this.lfo = ctx.createOscillator(); this.lfo.type = 'square';
     this.lfoGain = ctx.createGain(); this.lfoGain.gain.value = 0.06;
@@ -48,12 +49,32 @@ export class EngineAudio {
     this.gravelGain = ctx.createGain(); this.gravelGain.gain.value = 0;
     this.noise.connect(this.gravelFilter); this.gravelFilter.connect(this.gravelGain); this.gravelGain.connect(this.master);
 
-    [this.o1, this.o2, this.o3, this.lfo, this.noise].forEach((n) => n.start());
+    // Elektro-Surren
+    this.e1 = ctx.createOscillator(); this.e1.type = 'sine';
+    this.e2 = ctx.createOscillator(); this.e2.type = 'triangle';
+    this.eGain = ctx.createGain(); this.eGain.gain.value = 0;
+    const eg2 = ctx.createGain(); eg2.gain.value = 0.35;
+    this.e1.connect(this.eGain); this.e2.connect(eg2); eg2.connect(this.eGain); this.eGain.connect(this.master);
+    // Fahrrad: Freilauf-Klicken
+    this.clickT = 0;
+
+    [this.o1, this.o2, this.o3, this.lfo, this.noise, this.e1, this.e2].forEach((n) => n.start());
     this.muted = false;
   }
 
   update(rpm, throttle, speed, offroad) {
     const t = this.ctx.currentTime;
+    if (this.mode !== 'engine') {
+      const elec = this.mode === 'electric';
+      this.e1.frequency.setTargetAtTime(120 + speed * 38, t, 0.05);
+      this.e2.frequency.setTargetAtTime(240 + speed * 76, t, 0.05);
+      this.eGain.gain.setTargetAtTime(elec ? 0.03 + throttle * 0.05 + Math.min(0.04, speed * 0.002) : 0, t, 0.08);
+      this.windGain.gain.setTargetAtTime(Math.min(0.5, speed * speed * 0.00016), t, 0.1);
+      this.windFilter.frequency.setTargetAtTime(400 + speed * 18, t, 0.1);
+      this.gravelGain.gain.setTargetAtTime(offroad ? Math.min(0.25, speed * 0.015) : 0, t, 0.08);
+      if (!elec && throttle < 0.1 && speed > 2 && t > this.clickT) { this.clickT = t + Math.max(0.035, 0.6 / speed); this._tick(0.012); }
+      return;
+    }
     const fire = (rpm / 60) * (this.cyl / 2); // Zündfrequenz
     const f = Math.max(18, fire);
     const tc = 0.03;
@@ -78,6 +99,22 @@ export class EngineAudio {
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
     o.connect(g); g.connect(this.master);
     o.start(t); o.stop(t + 0.32);
+  }
+
+  _tick(vol) {
+    const ctx = this.ctx, t = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'square'; o.frequency.value = 3200;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.015);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.02);
+  }
+
+  beep(freq) {
+    const ctx = this.ctx, t = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'square'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.1, t); g.gain.exponentialRampToValueAtTime(0.001, t + (freq > 600 ? 0.6 : 0.25));
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.65);
   }
 
   crash() {

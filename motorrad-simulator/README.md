@@ -1,27 +1,33 @@
-# 🏍️ Moto Sim – Motorrad-Simulator
+# 🏁 Moto Sim – Fahr-Simulator
 
-3D-Motorrad-Simulator im Browser mit Anmeldung, Lobby/Showroom, Münzen und **100 Motorrädern** zum Kaufen.
+3D-Fahr-Simulator im Browser mit Anmeldung, Lobby/Showroom, Münzen, **218 Fahrzeugen**, **6 Strecken**, Rennen gegen KI und **Online-Rennen mit Freunden**.
 
 ## Spielen
-Einfach `index.html` im Browser öffnen (Doppelklick genügt – kein Server nötig).
+- **Offline:** Einfach `index.html` im Browser öffnen (Doppelklick genügt – kein Server nötig). Rennen gegen KI gehen immer.
+- **Online mit Freunden:** Nur in der geteilten Claude-Version (Artefakt-Link). Freunde öffnen den Link (sie müssen bei Claude angemeldet und eingeladen sein), gehen auf **🌐 Online** und treten dem öffentlichen Server bei oder geben den Code deines privaten Servers ein.
 
 ## Features
 - **Anmeldung** mit beliebigem Namen und Passwort – ein neuer Name legt automatisch ein Konto an (Spielstand wird lokal im Browser gespeichert)
-- **Admin-Panel** für das Konto „Lassepro“: Münzen setzen/geben, alle Motorräder freischalten, Münz-Multiplikator, Startguthaben, Spieler verwalten
-- **Lobby mit 3D-Showroom**: Motorrad drehen (ziehen) und zoomen (Mausrad)
-- **Händler mit 100 Motorrädern** in 12 Klassen: Roller, Naked Bike, Sport, Supersport, Cruiser, Chopper, Enduro, Motocross, Touring, Café Racer, Scrambler, Hyperbike
-- **Münzen verdienen**: Münzen auf der Strecke, Runden, Bestzeiten, Tempo, Wheelies, täglicher Bonus
-- **Realistische Fahrphysik**: Leistung, Gewicht, Luftwiderstand, Schräglage, Grip, Gelände, Automatikgetriebe
+- **Admin-Panel** für das Konto „Lassepro“: Münzen setzen/geben, alle Fahrzeuge freischalten, Münz-Multiplikator, Startguthaben, Spieler verwalten
+- **218 Fahrzeuge** in 4 Kategorien:
+  - 🏍️ **120 Motorräder** in 14 Klassen (Roller, Naked, Sport, Supersport, Cruiser, Chopper, Enduro, Motocross, Touring, Café Racer, Scrambler, Hyperbike, Supermoto, Elektro)
+  - 🚗 **55 Autos**: Kleinwagen, Limousine, SUV, Pickup, Muscle-Car, Sportwagen, Supersportwagen, Rallye, Oldtimer, Elektroauto, Formelwagen
+  - 🛴 **15 E-Scooter** (normal und Power)
+  - 🚲 **28 Fahrräder**: Stadtrad, Mountainbike, Rennrad, E-Mountainbike, BMX
+- **6 Strecken**: Alpenring, Stadtkurs (Hochhäuser), Wüsten-Rallye, Waldweg, Schneepass (wenig Grip!), Kartbahn
+- **Rennen gegen KI**: 5 Gegner mit ähnlichen Fahrzeugen, Countdown, Platzierung, Preisgeld (600 / 350 / 200 / 100 🪙)
+- **Online**: öffentlicher Server + private Server mit 5-stelligem Code; der Host wählt Strecke, Runden und Tageszeit und startet das Rennen für alle; man sieht die anderen mit Namensschild
+- **Fahrphysik** je Fahrzeugtyp: Zweiräder mit Schräglage, Autos mit Lenkung, Grip-Grenze und Handbremsen-Drift
 - **Grafik**: Echtzeit-Schatten, Reflexionen, physikalischer Himmel, Tag / Abend / Nacht (mit Scheinwerfer)
-- **Motorsound** (synthetisch), Minikarte, Rundenzeiten, 3 Kameras, Gamepad- und Touch-Steuerung
+- **Sound**: Motor, Elektro-Surren, Fahrrad-Freilauf (alles synthetisch), Minikarte, 3 Kameras, Gamepad- und Touch-Steuerung
 
 ## Steuerung
 | Taste | Aktion |
 |---|---|
-| W / ↑ | Gas |
+| W / ↑ | Gas / Treten |
 | S / ↓ | Bremse (im Stand: rückwärts) |
 | A / D bzw. ← / → | Lenken |
-| Leertaste | Hinterradbremse |
+| Leertaste | Hinterradbremse / Handbremse (Auto: Drift) |
 | Shift | Wheelie |
 | C | Kamera wechseln |
 | R | Zurück auf die Strecke |
@@ -37,11 +43,15 @@ npm run watch     # baut automatisch bei jeder Änderung
 ```
 | Datei | Inhalt |
 |---|---|
-| `src/bikes.js` | Daten der 100 Motorräder |
+| `src/bikes.js` | Daten der 120 Motorräder |
+| `src/vehicles.js` | Autos, E-Scooter, Fahrräder + gemeinsame Physikwerte |
 | `src/bikeModel.js` | 3D-Modelle der Motorräder + Fahrer |
-| `src/world.js` | Strecke, Landschaft, Himmel, Münzen |
-| `src/ride.js` | Fahrphysik, Kamera, HUD |
+| `src/vehicleModel.js` | 3D-Modelle der Autos, E-Scooter und Fahrräder |
+| `src/tracks.js` | Strecken und Landschafts-Themen |
+| `src/world.js` | Strecke, Landschaft, Stadt, Wüste, Himmel, Münzen |
+| `src/ride.js` | Fahrphysik, Rennen, KI-Gegner, Online-Mitspieler, Kamera, HUD |
+| `src/net.js` | Online-Lobby und Server |
 | `src/lobby3d.js` | Showroom in der Lobby |
-| `src/main.js` | Anmeldung, Lobby, Händler |
+| `src/main.js` | Anmeldung, Lobby, Händler, Online-Menü |
 
 Alle Marken und Modelle sind frei erfunden. 3D-Engine: [three.js](https://threejs.org) (MIT, liegt in `vendor/`).
