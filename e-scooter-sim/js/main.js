@@ -5,17 +5,19 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { World, P } from './world.js';
-import { SCOOTERS, buildScooter } from './scooters.js';
+import { SCOOTERS, BRANDS, buildScooter } from './scooters.js';
 import { Human } from './human.js';
 import { Traffic, Pedestrians } from './traffic.js';
 import { Sound } from './audio.js';
 
 // ---------- Konstanten ----------
-const MONEY_PER_M = 0.25;     // € pro gefahrenem Meter
+const MONEY_PER_M = 1.5;      // € pro gefahrenem Meter
 const SAVE_KEY = 'escooter-sim-v1';
 const $ = (id) => document.getElementById(id);
-const fmt = (v) => '€' + v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = (v) => '€' + v.toLocaleString('de-DE', { minimumFractionDigits: v >= 10000 ? 0 : 2, maximumFractionDigits: v >= 10000 ? 0 : 2 });
 
 // ---------- Spielstand ----------
 const save = Object.assign({ money: 0, owned: ['xiaomi-4lite'], selected: 'xiaomi-4lite', battery: 1, bestWheelie: 0, totalDist: 0 },
@@ -25,7 +27,9 @@ setInterval(persist, 3000);
 
 // ---------- Renderer / Szene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+const IS_TOUCH = 'ontouchstart' in window;
+let ultra = !IS_TOUCH;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, ultra ? 2 : 1.25));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -61,7 +65,7 @@ const hemi = new THREE.HemisphereLight(0xc4dcff, 0x6b5a45, 0.7);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffe0b5, 3.2);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(IS_TOUCH ? 2048 : 4096, IS_TOUCH ? 2048 : 4096);
 const SC = sun.shadow.camera;
 SC.left = -55; SC.right = 55; SC.top = 55; SC.bottom = -55; SC.near = 1; SC.far = 400;
 sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04;
@@ -71,9 +75,53 @@ scene.add(sun, sun.target);
 const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.32, 0.5, 0.92);
+const gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+gtao.output = GTAOPass.OUTPUT.Default;
+gtao.blendIntensity = 0.9;
+gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.5, scale: 1.2, samples: 12 });
+gtao.enabled = ultra;
+composer.addPass(gtao);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.38, 0.55, 0.9);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
+// Vignette + leichte Farbsättigung (Kino-Look)
+composer.addPass(new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, strength: { value: 0.55 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float strength; varying vec2 vUv;
+    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 d = vUv - 0.5; c.rgb *= 1.0 - dot(d, d) * strength;
+      float l = dot(c.rgb, vec3(0.299, 0.587, 0.114)); c.rgb = mix(vec3(l), c.rgb, 1.12);
+      c.rgb = c.rgb * vec3(1.02, 1.0, 0.97); gl_FragColor = c; }`,
+}));
+function setQuality(u) {
+  ultra = u; gtao.enabled = u;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, u ? 2 : 1.25));
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(innerWidth, innerHeight);
+  $('qualityBtn').textContent = u ? '✨ Grafik: Ultra' : '⚡ Grafik: Schnell';
+}
+
+// Wolken
+{
+  const cc = document.createElement('canvas'); cc.width = 256; cc.height = 128;
+  const g = cc.getContext('2d');
+  for (let i = 0; i < 26; i++) {
+    const x = 40 + Math.random() * 176, y = 50 + Math.random() * 40, r = 18 + Math.random() * 34;
+    const grd = g.createRadialGradient(x, y, 0, x, y, r);
+    grd.addColorStop(0, 'rgba(255,255,255,0.55)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
+  const ct = new THREE.CanvasTexture(cc); ct.colorSpace = THREE.SRGBColorSpace;
+  for (let i = 0; i < 40; i++) {
+    const sm = new THREE.SpriteMaterial({ map: ct, transparent: true, depthWrite: false, fog: false, color: new THREE.Color().setHSL(0.08, 0.4, 0.92 + Math.random() * 0.08), opacity: 0.75 + Math.random() * 0.25 });
+    const sp = new THREE.Sprite(sm);
+    const a = Math.random() * Math.PI * 2, d = 700 + Math.random() * 1400;
+    sp.position.set(Math.cos(a) * d, 220 + Math.random() * 260, Math.sin(a) * d);
+    const s = 300 + Math.random() * 500; sp.scale.set(s, s * 0.4, 1);
+    sp.renderOrder = -1;
+    scene.add(sp);
+  }
+}
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -85,6 +133,68 @@ const world = new World(scene);
 const traffic = new Traffic(scene, 24);
 const peds = new Pedestrians(scene, world, 28);
 const sound = new Sound();
+
+// ---------- Geld zum Einsammeln ----------
+const pickups = [];
+{
+  const nc = document.createElement('canvas'); nc.width = 256; nc.height = 128;
+  const g = nc.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 256, 128); grd.addColorStop(0, '#2f9e55'); grd.addColorStop(1, '#5fd38a');
+  g.fillStyle = grd; g.fillRect(0, 0, 256, 128);
+  g.strokeStyle = '#d9ffe6'; g.lineWidth = 6; g.strokeRect(8, 8, 240, 112);
+  g.fillStyle = '#eafff1'; g.font = 'bold 80px Arial Black, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('€', 128, 68);
+  const nt = new THREE.CanvasTexture(nc); nt.colorSpace = THREE.SRGBColorSpace;
+  const noteM = new THREE.MeshStandardMaterial({ map: nt, roughness: 0.6, emissive: 0x1a6b38, emissiveIntensity: 0.4 });
+  const goldM = new THREE.MeshStandardMaterial({ color: 0xffc83d, metalness: 1, roughness: 0.2, emissive: 0x7a4c00, emissiveIntensity: 0.6 });
+  const beamM = new THREE.MeshBasicMaterial({ color: 0x7dffb0, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false });
+  const beamGoldM = beamM.clone(); beamGoldM.color.set(0xffd23d);
+  const noteG = new THREE.BoxGeometry(0.9, 0.04, 0.45);
+  const coinG = new THREE.CylinderGeometry(0.45, 0.45, 0.08, 32); coinG.rotateX(Math.PI / 2);
+  const beamG = new THREE.CylinderGeometry(0.35, 0.6, 14, 16, 1, true); beamG.translate(0, 7, 0);
+  for (let i = 0; i < 90; i++) {
+    const gold = i % 9 === 0;
+    const grp = new THREE.Group();
+    const item = new THREE.Group();
+    if (gold) item.add(new THREE.Mesh(coinG, goldM));
+    else for (let k = 0; k < 3; k++) { const n = new THREE.Mesh(noteG, noteM); n.position.y = k * 0.06 - 0.06; n.rotation.y = k * 0.35; item.add(n); }
+    item.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    grp.add(item);
+    grp.add(new THREE.Mesh(beamG, gold ? beamGoldM : beamM));
+    scene.add(grp);
+    pickups.push({ grp, item, gold, active: true, timer: 0, x: 0, z: 0, y: 0 });
+  }
+}
+function placePickup(pk) {
+  const k = Math.floor(Math.random() * 7) - 3;
+  const along = (Math.random() - 0.5) * 6 * P;
+  const lat = (Math.random() - 0.5) * 9;
+  if (Math.random() < 0.5) { pk.x = k * P + lat; pk.z = along; } else { pk.x = along; pk.z = k * P + lat; }
+  if (Math.random() < 0.18 && world.ramps.length) { // über Rampen-Sprüngen schweben
+    const r = world.ramps[Math.floor(Math.random() * world.ramps.length)];
+    pk.x = r.x + r.dx * (r.len / 2 + 3); pk.z = r.z + r.dz * (r.len / 2 + 3);
+    pk.y = 2.6;
+  } else pk.y = world.heightAt(pk.x, pk.z) + 1.0;
+  pk.value = pk.gold ? 2500 + Math.random() * 5000 : 150 + Math.random() * 850;
+  pk.active = true; pk.grp.visible = true;
+  pk.grp.position.set(pk.x, pk.y, pk.z);
+}
+pickups.forEach(placePickup);
+function updatePickups(dt, t) {
+  for (const pk of pickups) {
+    if (!pk.active) { pk.timer -= dt; if (pk.timer <= 0) placePickup(pk); continue; }
+    pk.item.rotation.y += dt * 2.5;
+    pk.item.position.y = Math.sin(t * 3 + pk.x) * 0.15;
+    if (!started || player.crashT > 0) continue;
+    const dx = player.x - pk.x, dz = player.z - pk.z, dy = (player.y + 0.9) - pk.y;
+    if (dx * dx + dz * dz < 2.6 && Math.abs(dy) < 1.6) {
+      pk.active = false; pk.grp.visible = false; pk.timer = 25;
+      const v = pk.value * (player.pitch > 0.12 ? 2 : 1);
+      addMoney(v); sound.cash();
+      floatMoney(`${pk.gold ? '💰 GOLD' : '💵 CASH'}${player.pitch > 0.12 ? ' ×2' : ''}<br><b>+${fmt(v)}</b>`, pk.gold ? 'air' : 'good');
+    }
+  }
+}
 
 // ---------- Spieler ----------
 const player = {
@@ -128,6 +238,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && !garageOpen) respawn();
   if (e.code === 'KeyM') { sound.enabled = !sound.enabled; toast(sound.enabled ? 'Ton an' : 'Ton aus'); }
   if (e.code === 'KeyH') $('help').classList.toggle('hidden');
+  if (e.code === 'KeyF') toggleFullscreen();
+  if (e.code === 'KeyQ') setQuality(!ultra);
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 let camYawOff = 0, camPitchOff = 0, dragging = false, lastMX = 0, lastMY = 0, dragIdle = 0;
@@ -199,6 +311,11 @@ function drawMap() {
   g.rotate(player.yaw);
   g.scale(2, 2);
   g.drawImage(mapBase, -(-player.x + mapExt) * MAP_S, -(-player.z + mapExt) * MAP_S);
+  for (const pk of pickups) {
+    if (!pk.active) continue;
+    g.fillStyle = pk.gold ? '#ffd23d' : '#7dffb0';
+    g.fillRect(-(pk.x - player.x) * MAP_S - 1.5, -(pk.z - player.z) * MAP_S - 1.5, 3, 3);
+  }
   g.fillStyle = '#ff4d4d';
   for (const car of traffic.cars) {
     const dx = -(car.pos.x - player.x) * MAP_S, dy = -(car.pos.z - player.z) * MAP_S;
@@ -235,9 +352,9 @@ function crash(reason) {
 }
 
 function endWheelie(success) {
-  if (success && player.wheelieT > 0.6) {
+  if (success && player.wheelieT > 0.4) {
     const mult = wheelieMult();
-    const bonus = player.wheelieT * 4 * mult;
+    const bonus = player.wheelieT * 25 * mult;
     const total = player.pending + bonus;
     addMoney(total);
     sound.cash();
@@ -249,7 +366,7 @@ function endWheelie(success) {
   player.wheelieT = 0; player.pending = 0; player.wheelieDist = 0;
 }
 
-function wheelieMult() { return Math.min(10, 1 + player.wheelieT * 0.6) * spec.wheelieBonus; }
+function wheelieMult() { return Math.min(25, 1 + player.wheelieT * 1.2) * spec.wheelieBonus; }
 
 let shake = 0;
 function updatePlayer(dt) {
@@ -273,6 +390,7 @@ function updatePlayer(dt) {
   const steerIn = ((keys.KeyD || keys.ArrowRight || touch.right) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft || touch.left) ? 1 : 0);
   const wheelieIn = keys.Space || keys.ShiftLeft || touch.wheelie;
   p.throttle = throttle;
+  scooter.mats.tail.emissiveIntensity = brake ? 6 : 1.5;
 
   // Längsdynamik
   let a = 0;
@@ -356,7 +474,7 @@ function updatePlayer(dt) {
       p.y = ground; p.vy = 0;
       if (hard) crash('Zu harte Landung!');
       else if (p.airTime > 0.35) {
-        const bonus = Math.pow(p.airTime, 1.5) * 25 * spec.wheelieBonus;
+        const bonus = Math.pow(p.airTime, 1.5) * 300 * spec.wheelieBonus;
         addMoney(bonus); sound.cash();
         floatMoney(`AIR ${p.airTime.toFixed(2)}s<br><b>+${fmt(bonus)}</b>`, 'air');
       }
@@ -369,21 +487,13 @@ function updatePlayer(dt) {
     p.groundPitch += (gp - p.groundPitch) * Math.min(1, dt * 18);
   }
 
-  // Wheelie-Physik
-  const G = 7.5, pb = spec.balance;
-  const canLift = p.speed > 1.5 && (p.pitch > 0 || !p.airborne);
-  if (p.pitch > 0 || (wheelieIn && canLift)) {
-    let acc = G * Math.sin(p.pitch - pb) * 1.15;
-    if (wheelieIn && canLift) acc += 1.75 * G * pb;
-    else acc -= 0.45 * G * pb;
-    if (throttle && canLift) acc += 0.35 * G * pb * (1 - Math.min(1, p.speed / vmax));
-    if (brake) acc -= 2.2 * G * pb;
-    acc -= 2.2 * p.pitchVel;
-    p.pitchVel += acc * dt;
-    p.pitch += p.pitchVel * dt;
-    if (p.pitch < 0) { p.pitch = 0; p.pitchVel = 0; }
-    if (p.pitch > pb + 0.42) crash('Überschlagen! Wheelie zu steil.');
-  }
+  // Wheelie-Physik (einfach): Leertaste halten = Vorderrad hoch, Balance hält sich automatisch
+  const pb = spec.balance;
+  const canLift = Math.abs(p.speed) > 0.8;
+  const target = (wheelieIn && canLift) ? pb + Math.sin(performance.now() / 500) * 0.035 : 0;
+  const pacc = 42 * (target - p.pitch) - 10 * p.pitchVel;
+  p.pitchVel += pacc * dt; p.pitch += p.pitchVel * dt;
+  if (p.pitch < 0) { p.pitch = 0; p.pitchVel = Math.max(0, p.pitchVel); }
   const inWheelie = p.pitch > 0.12 && !p.airborne;
 
   // Geld & Akku
@@ -527,23 +637,33 @@ function updateHUD(dt) {
 }
 
 // ---------- Garage ----------
-let previewId = null;
+let previewId = null, garageBrand = 'Alle';
 function bar(v, max) { return `<div class="bar"><i style="width:${Math.min(100, v / max * 100)}%"></i></div>`; }
 function renderGarage() {
+  const tabs = $('garageTabs');
+  tabs.innerHTML = '';
+  for (const b of ['Alle', ...BRANDS]) {
+    const t = document.createElement('button');
+    t.className = 'tab' + (b === garageBrand ? ' on' : '');
+    t.textContent = b;
+    t.addEventListener('click', () => { garageBrand = b; renderGarage(); });
+    tabs.appendChild(t);
+  }
   const list = $('garageList');
   list.innerHTML = '';
   for (const s of SCOOTERS) {
+    if (garageBrand !== 'Alle' && s.brand !== garageBrand) continue;
     const owned = save.owned.includes(s.id);
     const el = document.createElement('div');
     el.className = 'card' + (s.id === previewId ? ' sel' : '') + (s.id === save.selected ? ' active' : '');
     el.innerHTML = `
-      <div class="brand b-${s.brand.toLowerCase()}">${s.brand}</div>
+      <div class="brand" style="color:${s.colors.text === '#ffffff' || s.colors.text === '#222222' ? '#ffd23d' : s.colors.text}">${s.brand}</div>
       <div class="name">${s.name}</div>
       <div class="desc">${s.desc}</div>
-      <div class="st"><span>Speed</span>${bar(s.vmax, 80)}<em>${s.vmax} km/h</em></div>
-      <div class="st"><span>Power</span>${bar(s.accel, 7)}<em>${s.accel.toFixed(1)}</em></div>
-      <div class="st"><span>Akku</span>${bar(s.range, 90)}<em>${s.range} km</em></div>
-      <div class="st"><span>Wheelie</span>${bar(s.wheelieBonus, 2)}<em>×${s.wheelieBonus.toFixed(2)}</em></div>
+      <div class="st"><span>Speed</span>${bar(s.vmax, 110)}<em>${s.vmax} km/h</em></div>
+      <div class="st"><span>Power</span>${bar(s.accel, 9)}<em>${s.accel.toFixed(1)}</em></div>
+      <div class="st"><span>Akku</span>${bar(s.range, 150)}<em>${s.range} km</em></div>
+      <div class="st"><span>Wheelie</span>${bar(s.wheelieBonus, 3)}<em>×${s.wheelieBonus.toFixed(2)}</em></div>
       <button>${s.id === save.selected ? '✔ Ausgewählt' : owned ? 'Fahren' : (save.money >= s.price ? 'Kaufen ' : '🔒 ') + fmt(s.price)}</button>`;
     el.addEventListener('click', (e) => {
       if (e.target.tagName === 'BUTTON') {
@@ -574,12 +694,25 @@ function toggleGarage() {
 $('garageBtn').addEventListener('click', () => { if (started) toggleGarage(); });
 $('garageClose').addEventListener('click', () => toggleGarage());
 
+// ---------- Vollbild ----------
+function toggleFullscreen(force) {
+  try {
+    const el = document.documentElement;
+    if (!document.fullscreenElement || force) (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el)?.catch?.(() => {});
+    else document.exitFullscreen?.();
+  } catch { /* nicht erlaubt */ }
+}
+$('fsBtn').addEventListener('click', () => toggleFullscreen());
+$('qualityBtn').addEventListener('click', () => setQuality(!ultra));
+setQuality(ultra);
+
 // ---------- Start ----------
 $('startBtn').addEventListener('click', () => {
   started = true;
+  toggleFullscreen(true);
   $('start').classList.add('hidden');
   sound.start();
-  toast('Fahr los und verdiene Geld! Wheelies (Leertaste) = Multiplikator 💸', 'good');
+  toast('Sammle 💵 Geldscheine ein! Leertaste halten = Wheelie mit Multiplikator', 'good');
 });
 
 // Debug-Zugriff (Konsole)
@@ -599,6 +732,7 @@ function loop() {
   }
   traffic.update(dt, [{ x: player.x, z: player.z }]);
   peds.update(dt, camera.position);
+  updatePickups(dt, clock.elapsedTime);
   updatePlayerVisual(dt);
   if (!started) {
     introAngle += dt * 0.15;

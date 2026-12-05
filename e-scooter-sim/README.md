@@ -21,39 +21,39 @@ python3 -m http.server 8000
 | Taste | Aktion |
 |---|---|
 | W / ↑ | Gas |
-| S / ↓ | Bremsen (fängt auch einen zu steilen Wheelie ab) |
+| S / ↓ | Bremsen |
 | A / D, ← / → | Lenken |
-| Leertaste | Wheelie – antippen, um den Balken im grünen Bereich zu halten |
-| C | Kamera wechseln (Verfolger / Nah / Ego-Perspektive) |
+| Leertaste (halten) | Wheelie – hält die Balance automatisch |
+| F | Vollbild |
+| Q | Grafik: Ultra / Schnell |
+| C | Kamera wechseln |
 | G | Garage (Scooter kaufen und wechseln) |
 | R | Neustart am Skatepark |
-| M / H | Ton an/aus / Hilfe ein-/ausblenden |
+| M / H | Ton an/aus / Steuerung anzeigen |
 | Maus ziehen | Kamera drehen |
 
 Auf dem Handy gibt es Touch-Buttons.
 
+**Ohne Server spielen:** `E-Scooter-Simulator.html` einfach per Doppelklick öffnen.
+Nach Code-Änderungen muss diese Datei neu gebaut werden (alles in eine Datei gebündelt, z. B. mit esbuild).
+
 ## Spielmechanik
 
-- **Geld:** 0,25 € pro gefahrenem Meter.
-- **Wheelie:** Während eines Wheelies steigt der Multiplikator (bis ×10, plus Scooter-Bonus).
-  Das Wheelie-Geld wird erst beim sauberen Aufsetzen ausgezahlt – bei einem Sturz ist es weg!
-- **Sprünge:** Rampen im Skatepark (Startpunkt) geben Air-Time-Bonus.
-- **Akku:** Leert sich beim Fahren. An grünen ⚡-Ladestationen stehen bleiben zum Aufladen.
-- **Unfälle:** Autos, Fußgänger und Wände – Vorsicht!
-- Spielstand wird automatisch im Browser gespeichert (localStorage).
+- **Geld:** 1,50 € pro Meter. 💵 Geldscheine (150–1.000 €) und 💰 Goldmünzen (2.500–7.500 €)
+  liegen überall auf den Straßen – erkennbar an den Lichtsäulen. Im Wheelie eingesammelt = doppelter Wert!
+- **Wheelie:** Leertaste halten. Der Multiplikator steigt bis ×25 (plus Scooter-Bonus bis ×3).
+- **Sprünge:** Rampen im Skatepark geben Air-Time-Bonus.
+- **Akku:** An grünen ⚡-Stationen stehen bleiben zum Aufladen.
+- Spielstand wird automatisch im Browser gespeichert.
 
-## Scooter
+## Scooter (24 Modelle, 13 Marken)
 
-| Marke | Modell | Preis | Speed |
-|---|---|---|---|
-| Xiaomi | Electric Scooter 4 Lite | gratis | 25 km/h |
-| Segway | Ninebot Max G30 | 1.200 € | 30 km/h |
-| Xiaomi | Electric Scooter 4 Ultra | 2.800 € | 35 km/h |
-| Kukirin | G2 Max | 5.500 € | 45 km/h |
-| Segway | SuperScooter GT2 | 16.000 € | 70 km/h |
-| Kukirin | G4 Max | 32.000 € | 80 km/h |
+Xiaomi (4 Lite, 4 Pro, 4 Ultra) · Segway-Ninebot (E2 Plus, Max G30, P100, GT2) · Kukirin (G2 Pro, G2 Max, G4 Max) ·
+Joyor (A5, Y10, S10-S) · NIU (KQi3 Pro) · Hiboy (S2 Pro) · Navee (N65) · Apollo (Phantom V3) · Vsett (10+) ·
+Kaabo (Mantis 10 Pro, Wolf Warrior 11) · Dualtron (Thunder 3, X Limited) · Inokim (OX Super) · Unagi (Model One)
 
-Die Modelle sind vereinfachte, prozedural erzeugte Nachbauten – keine offiziellen Markenmodelle.
+Die 3D-Modelle sind prozedural nachgebaut und an die echten Scooter angelehnt (Farben, Federung, Gabel,
+Lichter, Reifen) – keine offiziellen Herstellermodelle.
 
 ## Code-Struktur (zum gemeinsamen Weiterentwickeln)
 

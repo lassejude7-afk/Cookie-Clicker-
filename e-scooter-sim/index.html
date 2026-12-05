@@ -24,6 +24,11 @@
   #topRight { position: fixed; top: 16px; right: 16px; display: flex; gap: 8px; }
   .btn { background: #ffd23d; color: #111; border: 0; font-weight: 800; font-size: 14px; padding: 10px 16px; border-radius: 10px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
   .btn:hover { filter: brightness(1.08); }
+  .btn.ghost { background: rgba(12,14,18,.55); color: #fff; border: 1px solid rgba(255,255,255,.2); backdrop-filter: blur(8px); }
+  #hint { position: fixed; top: 64px; right: 18px; font-size: 12px; opacity: .6; text-shadow: 0 1px 3px #000; }
+  #garageTabs { display: flex; gap: 6px; overflow-x: auto; padding: 0 4px 10px; }
+  .tab { flex: none; border: 1px solid rgba(255,255,255,.2); background: rgba(25,28,34,.85); color: #fff; font-weight: 700; padding: 7px 14px; border-radius: 20px; cursor: pointer; font-size: 13px; }
+  .tab.on { background: #ffd23d; color: #111; border-color: #ffd23d; }
 
   #help { position: fixed; top: 70px; right: 16px; padding: 12px 16px; font-size: 13px; line-height: 1.7; }
   #help b { display: inline-block; min-width: 74px; color: #ffd23d; }
@@ -39,7 +44,7 @@
 
   #wheelie { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%) translateY(30px); opacity: 0; transition: all .2s; display: flex; align-items: flex-end; gap: 14px; padding: 12px 18px; pointer-events: none; }
   #wheelie.active { opacity: 1; transform: translateX(-50%); }
-  #wMeter { width: 18px; height: 120px; border-radius: 9px; background: linear-gradient(to top, #2b6cff 0%, #2b6cff 30%, #555 30%, #555 70%, #ff3b3b 100%); position: relative; overflow: visible; }
+  #wMeter { width: 18px; height: 120px; border-radius: 9px; background: linear-gradient(to top, #2b6cff, #3ddc84); position: relative; overflow: visible; }
   #wZone { position: absolute; left: -3px; right: -3px; background: rgba(60,255,140,.85); border-radius: 4px; box-shadow: 0 0 12px #3dff8c; }
   #wMarker { position: absolute; left: -10px; width: 38px; height: 4px; background: #fff; border-radius: 2px; box-shadow: 0 0 8px #fff; transform: translateY(2px); }
   #wInfo { text-align: left; }
@@ -66,7 +71,7 @@
   #start h1 { margin: 0; font-size: 50px; font-weight: 900; letter-spacing: 1px; line-height: 1.05; }
   #start h1 span { color: #ffd23d; }
   #start p { opacity: .85; font-size: 16px; line-height: 1.55; }
-  #start .brands { display: flex; justify-content: center; gap: 18px; margin: 14px 0 6px; font-weight: 900; letter-spacing: 2px; }
+  #start .brands { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; margin: 14px 0 6px; font-weight: 900; letter-spacing: 2px; }
   .b-segway { color: #f2c200; } .b-kukirin { color: #ff7a10; } .b-xiaomi { color: #ff6a2a; }
   #startBtn { font-size: 22px; padding: 16px 40px; margin-top: 12px; }
   .keys { display: grid; grid-template-columns: auto auto; gap: 4px 18px; justify-content: center; text-align: left; font-size: 14px; margin-top: 14px; opacity: .9; }
@@ -92,7 +97,7 @@
   /* Touch */
   #touchUI { display: none; }
   body.touch #touchUI { display: block; }
-  body.touch #help, body.touch #speedo { display: none; }
+  body.touch #help, body.touch #speedo, body.touch #hint, body.touch #qualityBtn { display: none; }
   .tb { position: fixed; width: 76px; height: 76px; border-radius: 50%; background: rgba(255,255,255,.18); border: 2px solid rgba(255,255,255,.4); display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 900; touch-action: none; }
   .tb.on { background: rgba(255,210,61,.55); }
   body.touch #mapWrap { width: 120px; height: 120px; top: 150px; bottom: auto; }
@@ -111,9 +116,11 @@
   </div>
 
   <div id="topRight">
+    <button class="btn ghost" id="qualityBtn">✨ Grafik: Ultra</button>
+    <button class="btn ghost" id="fsBtn">⛶ Vollbild (F)</button>
     <button class="btn" id="garageBtn">🛴 Garage (G)</button>
   </div>
-  <div id="help" class="panel">
+  <div id="help" class="panel hidden">
     <div><b>W / ↑</b> Gas</div>
     <div><b>S / ↓</b> Bremse</div>
     <div><b>A D / ← →</b> Lenken</div>
@@ -121,9 +128,12 @@
     <div><b>C</b> Kamera</div>
     <div><b>G</b> Garage</div>
     <div><b>R</b> Neustart</div>
-    <div><b>M</b> Ton · <b style="min-width:0">H</b> Hilfe</div>
+    <div><b>F</b> Vollbild</div>
+    <div><b>Q</b> Grafik-Qualität</div>
+    <div><b>M</b> Ton an/aus</div>
   </div>
 
+  <div id="hint">H = Steuerung anzeigen</div>
   <div id="speedo">
     <svg viewBox="0 0 100 100">
       <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="7" stroke-dasharray="188 251" stroke-linecap="round"/>
@@ -149,6 +159,7 @@
 
   <div id="garage" class="hidden">
     <h2>🛴 Garage <button class="btn" id="garageClose">Schließen ✕</button></h2>
+    <div id="garageTabs"></div>
     <div id="garageList"></div>
   </div>
 
@@ -163,16 +174,17 @@
   <div id="start">
     <div class="box panel">
       <h1>E-SCOOTER<br><span>CITY SIMULATOR</span></h1>
-      <div class="brands"><span class="b-xiaomi">XIAOMI</span><span class="b-segway">SEGWAY</span><span class="b-kukirin">KUKIRIN</span></div>
+      <div class="brands"><span class="b-xiaomi">XIAOMI</span><span class="b-segway">SEGWAY</span><span class="b-kukirin">KUKIRIN</span><span style="color:#ff3b3b">JOYOR</span><span style="color:#ff2a2a">DUALTRON</span><span style="color:#4aa3ff">APOLLO</span></div>
       <p>Fahr durch die Stadt und verdiene mit jedem Meter Geld.<br>
-        Mach <b>Wheelies</b>, um einen <b>Multiplikator bis ×10</b> zu bekommen – aber halte die Balance im grünen Bereich, sonst überschlägst du dich!<br>
-        Spring über Rampen im Skatepark, lade deinen Akku an ⚡-Stationen und kauf dir bessere Scooter.</p>
+        Halte die <b>Leertaste</b> für einen <b>Wheelie</b> – der Multiplikator steigt bis <b>×25</b>!<br>
+        Sammle 💵 Geldscheine und 💰 Goldmünzen ein, spring über Rampen und kauf dir Scooter von<br>
+        <b>Xiaomi, Segway, Kukirin, Joyor, NIU, Hiboy, Navee, Apollo, Vsett, Kaabo, Dualtron, Inokim und Unagi</b>.</p>
       <div class="keys">
         <b>W / ↑</b><span>Gas geben</span>
         <b>S / ↓</b><span>Bremsen / Wheelie abfangen</span>
         <b>A / D</b><span>Lenken</span>
-        <b>Leertaste</b><span>Wheelie (antippen zum Balancieren)</span>
-        <b>C / G</b><span>Kamera / Garage</span>
+        <b>Leertaste</b><span>Wheelie (einfach gedrückt halten)</span>
+        <b>C / G / F</b><span>Kamera / Garage / Vollbild</span>
       </div>
       <button class="btn" id="startBtn">▶ LOSFAHREN</button>
     </div>
