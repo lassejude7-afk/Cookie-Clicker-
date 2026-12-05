@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Moto Sim – Motorrad-Simulator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- Ladebildschirm -->
+  <div id="loading" class="overlay show">
+    <div class="loader">
+      <div class="logo big">MOTO<span>SIM</span></div>
+      <div class="spinner"></div>
+      <div id="loading-text">Lade …</div>
+    </div>
+  </div>
+
+  <!-- Anmeldung -->
+  <div id="login" class="screen">
+    <div class="login-card glass">
+      <div class="logo big">MOTO<span>SIM</span></div>
+      <p class="tagline">100 Motorräder. Eine Rennstrecke. Dein Weg zum Hyperbike.</p>
+      <div class="tabs">
+        <button class="tab active" data-mode="login">Anmelden</button>
+        <button class="tab" data-mode="register">Registrieren</button>
+      </div>
+      <form id="login-form" autocomplete="on">
+        <label>Spielername<input id="login-name" name="username" maxlength="16" autocomplete="username" required></label>
+        <label>Passwort<input id="login-pass" name="password" type="password" autocomplete="current-password" required></label>
+        <label id="pass2-wrap" class="hidden">Passwort wiederholen<input id="login-pass2" type="password" autocomplete="new-password"></label>
+        <div id="login-error" class="error"></div>
+        <button class="btn primary wide" id="login-submit" type="submit">Anmelden</button>
+      </form>
+      <p class="hint">Neue Fahrer bekommen <b>1.500 🪙</b> Startguthaben und jeden Tag <b>500 🪙</b> Bonus.<br>Der Spielstand wird in diesem Browser gespeichert.</p>
+    </div>
+  </div>
+
+  <!-- Lobby -->
+  <div id="lobby" class="screen">
+    <header class="topbar">
+      <div class="logo">MOTO<span>SIM</span></div>
+      <nav class="mainnav">
+        <button class="navbtn active" data-view="garage">🏍️ Garage</button>
+        <button class="navbtn" data-view="shop">🛒 Händler <small>100</small></button>
+        <button class="navbtn" data-view="stats">📊 Profil</button>
+      </nav>
+      <div class="player">
+        <div class="coins" id="lobby-coins">🪙 0</div>
+        <div class="pname" id="lobby-name">-</div>
+        <button class="btn ghost small" id="logout">Abmelden</button>
+      </div>
+    </header>
+
+    <aside class="list-panel glass" id="list-panel">
+      <div class="list-head">
+        <h2 id="list-title">Deine Garage</h2>
+        <div class="filters" id="shop-filters">
+          <input id="shop-search" placeholder="Suchen …">
+          <select id="shop-sort">
+            <option value="price">Preis ↑</option>
+            <option value="price-d">Preis ↓</option>
+            <option value="ps">Leistung ↓</option>
+            <option value="top">Höchstgeschw. ↓</option>
+            <option value="name">Name</option>
+          </select>
+          <label class="chk"><input type="checkbox" id="shop-afford"> nur leistbar</label>
+        </div>
+        <div class="chips" id="class-chips"></div>
+      </div>
+      <div class="grid" id="bike-grid"></div>
+      <div class="stats-view hidden" id="stats-view"></div>
+    </aside>
+
+    <section class="detail glass" id="detail">
+      <div class="d-class" id="d-class">-</div>
+      <h1 id="d-name">-</h1>
+      <div class="d-color"><span class="swatch" id="d-swatch"></span><span id="d-colorname"></span></div>
+      <div class="specs" id="d-specs"></div>
+      <div class="bars" id="d-bars"></div>
+      <button class="btn primary wide" id="d-action">-</button>
+      <div class="d-note" id="d-note"></div>
+    </section>
+
+    <section class="ride-box glass">
+      <div class="ride-opts">
+        <div class="opt">
+          <span>Tageszeit</span>
+          <div class="seg" id="opt-time">
+            <button data-v="day">☀️ Tag</button><button data-v="sunset">🌅 Abend</button><button data-v="night">🌙 Nacht</button>
+          </div>
+        </div>
+        <div class="opt">
+          <span>Grafik</span>
+          <div class="seg" id="opt-quality">
+            <button data-v="high">Ultra</button><button data-v="medium">Mittel</button><button data-v="low">Schnell</button>
+          </div>
+        </div>
+      </div>
+      <button class="btn go" id="go">LOSFAHREN <small id="go-bike">-</small></button>
+    </section>
+    <div class="drag-hint">⟲ Ziehen zum Drehen · Mausrad zum Zoomen</div>
+  </div>
+
+  <!-- HUD beim Fahren -->
+  <div id="hud" class="screen">
+    <div class="hud-tl glass">
+      <div class="row"><span>Runde</span><b id="hud-lap">--:--.---</b></div>
+      <div class="row"><span>Letzte</span><b id="hud-last">--:--.---</b></div>
+      <div class="row best"><span>Bestzeit</span><b id="hud-best">--:--.---</b></div>
+      <div class="row small"><span>Strecke</span><b id="hud-dist">0 km</b></div>
+    </div>
+    <div class="hud-tr">
+      <div class="coins glass">🪙 <b id="hud-coins">+0</b></div>
+      <button class="btn ghost small" id="hud-pause">⏸ Pause</button>
+    </div>
+    <div id="hud-toast"></div>
+    <canvas id="minimap" width="190" height="190" class="glass"></canvas>
+    <div class="speedo glass">
+      <div class="bikename" id="hud-bike">-</div>
+      <div class="speedrow"><b id="hud-speed">0</b><span>km/h</span><div class="gear" id="hud-gear">N</div></div>
+      <div class="rpm"><div class="rpm-fill" id="hud-rpm-fill"></div></div>
+      <div class="sub"><span><b id="hud-rpm">0</b> U/min</span><span>Schräglage <b id="hud-lean">0°</b></span><span id="hud-surface">Asphalt</span></div>
+    </div>
+    <div class="keys-help">W/↑ Gas · S/↓ Bremse · A/D Lenken · Leertaste Hinterradbremse · Shift Wheelie · C Kamera · R Reset · M Ton · Esc Pause</div>
+    <div class="touch">
+      <div class="tleft"><button data-touch="left">◀</button><button data-touch="right">▶</button></div>
+      <div class="tright"><button data-touch="wheelie" class="sm">W</button><button data-touch="brake">⏹</button><button data-touch="gas" class="gas">▲</button></div>
+    </div>
+  </div>
+
+  <!-- Pause -->
+  <div id="pause" class="overlay">
+    <div class="modal glass">
+      <h2>Pause</h2>
+      <button class="btn primary wide" id="p-resume">Weiterfahren</button>
+      <button class="btn wide" id="p-camera">Kamera wechseln (C)</button>
+      <button class="btn wide" id="p-mute">Ton an/aus (M)</button>
+      <button class="btn ghost wide" id="p-lobby">Zurück zur Lobby</button>
+    </div>
+  </div>
+
+  <!-- Zusammenfassung -->
+  <div id="summary" class="overlay">
+    <div class="modal glass">
+      <h2>Fahrt beendet</h2>
+      <div class="sum-coins" id="sum-coins">+0 🪙</div>
+      <div class="sum-grid" id="sum-grid"></div>
+      <button class="btn primary wide" id="sum-ok">Zur Lobby</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script src="game.js"></script>
+</body>
+</html>

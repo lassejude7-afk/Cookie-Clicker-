@@ -1,0 +1,14 @@
+{
+  "name": "moto-sim",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Motorrad-Simulator mit Lobby, Anmeldung, Münzen und 100 Motorrädern",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --alias:three=./vendor/three.module.js --outfile=game.js",
+    "watch": "esbuild src/main.js --bundle --format=iife --alias:three=./vendor/three.module.js --outfile=game.js --watch",
+    "serve": "python3 -m http.server 8080"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
