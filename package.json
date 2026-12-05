@@ -1,0 +1,15 @@
+{
+  "name": "inselstadt-online",
+  "version": "1.0.0",
+  "description": "Open-World Multiplayer Browserspiel: Stadt, Autos, Segway-Scooter, Boote, Helikopter, Polizei-Jobs, Häuser kaufen",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": { "node": ">=18" },
+  "license": "MIT",
+  "dependencies": {
+    "three": "0.170.0",
+    "ws": "^8.18.0"
+  }
+}

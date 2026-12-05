@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inselstadt Online</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game"></div>
+
+  <!-- Ladebildschirm -->
+  <div id="loading">
+    <div class="logo">INSELSTADT<span>ONLINE</span></div>
+    <div class="bar"><div id="loadbar"></div></div>
+    <div id="loadtext">Lade Welt…</div>
+  </div>
+
+  <!-- Hauptmenü -->
+  <div id="menu" class="hidden">
+    <div class="menu-card">
+      <div class="logo">INSELSTADT<span>ONLINE</span></div>
+      <p class="sub">Open World • Multiplayer • Autos • Boote • Helis • Jobs</p>
+      <label>Dein Name</label>
+      <input id="m-name" maxlength="18" placeholder="Name eingeben" />
+      <label>Aussehen</label>
+      <div class="row" id="m-colors"></div>
+      <label>Grafik</label>
+      <div class="row seg" id="m-quality">
+        <button data-q="low">Niedrig</button>
+        <button data-q="medium">Mittel</button>
+        <button data-q="high">Hoch</button>
+        <button data-q="ultra">Ultra</button>
+      </div>
+      <label>Server</label>
+      <div class="servers">
+        <button id="b-public" class="big">🌍 Öffentlicher Server<small id="pub-count">Mit allen spielen</small></button>
+        <button id="b-create" class="big">🔒 Privatserver erstellen<small>Nur mit Freunden (Code teilen)</small></button>
+        <div class="row">
+          <input id="m-code" maxlength="6" placeholder="CODE" style="text-transform:uppercase" />
+          <button id="b-join">Privatserver beitreten</button>
+        </div>
+        <button id="b-offline" class="small">Offline spielen (Einzelspieler)</button>
+      </div>
+      <details>
+        <summary>Erweitert: Serveradresse</summary>
+        <input id="m-server" placeholder="z.B. wss://mein-server.onrender.com" />
+        <small>Leer lassen = derselbe Server, von dem das Spiel geladen wurde.</small>
+      </details>
+      <div id="m-error"></div>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="topright">
+      <div id="money">€ 0</div>
+      <div id="wanted"></div>
+      <div id="clock"></div>
+      <div id="server-info"></div>
+    </div>
+    <div id="mission" class="hidden"></div>
+    <canvas id="minimap" width="220" height="220"></canvas>
+    <div id="speedo" class="hidden"><span id="speed">0</span><small>km/h</small><div id="vname"></div></div>
+    <div id="hint"></div>
+    <div id="notes"></div>
+    <div id="chat">
+      <div id="chatlog"></div>
+      <input id="chatinput" class="hidden" maxlength="160" placeholder="Nachricht… (Enter senden)" />
+    </div>
+    <div id="keys">
+      <b>WASD</b> laufen/fahren • <b>Shift</b> rennen • <b>Leertaste</b> springen/Handbremse • <b>F</b> einsteigen/klauen •
+      <b>E</b> benutzen • <b>V</b> fliegen • <b>M</b> Karte • <b>P</b> Handy • <b>T</b> Chat • <b>Tab</b> Spieler • <b>H</b> Hupe • <b>L</b> Sirene • <b>F1</b> Hilfe
+    </div>
+    <div id="crosshair"></div>
+  </div>
+
+  <div id="bigmap" class="hidden"><canvas id="bigmapc" width="900" height="900"></canvas><div class="legend">🔵 Shops • 🟢 Häuser • 🟡 Ziel • ⚪ Spieler • M schließt</div></div>
+  <div id="panel" class="hidden"><div class="panel-card"><h2 id="panel-title"></h2><div id="panel-body"></div><button id="panel-close">Schließen (Esc)</button></div></div>
+  <div id="players" class="hidden"></div>
+  <div id="labels"></div>
+  <div id="flash"></div>
+  <div id="clickhint" class="hidden">Klicken, um die Maus zu steuern</div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
