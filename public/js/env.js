@@ -53,7 +53,7 @@ export class Environment {
     scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xbfd8ff, 0x5a5040, 1.0);
     scene.add(this.hemi);
-    scene.fog = new THREE.FogExp2(0xbcd0e0, 0.00045);
+    scene.fog = new THREE.FogExp2(0xbcd0e0, 0.0003);
 
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.envScene = new THREE.Scene();
@@ -169,7 +169,7 @@ export class Environment {
       uHeight: { value: ht },
       uBounds: { value: new THREE.Vector4(x0, z0, sz, sz) },
       uFogColor: { value: new THREE.Color() },
-      uFogDensity: { value: 0.00045 },
+      uFogDensity: { value: 0.0003 },
       uLight: { value: 1 },
     };
     const mat = new THREE.ShaderMaterial({

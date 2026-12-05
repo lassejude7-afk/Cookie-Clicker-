@@ -224,7 +224,7 @@ export class Vehicle {
 
   driveHeli(dt, inp) {
     const up = inp.jump ? 1 : 0, down = inp.sprint || inp.down ? 1 : 0;
-    this.rotorSpeed = Math.min(1, this.rotorSpeed + dt * 0.5);
+    this.rotorSpeed = Math.min(1, this.rotorSpeed + dt * 1.2);
     const lift = this.rotorSpeed >= 1;
     const fwd = (inp.f ? 1 : 0) - (inp.b ? 1 : 0);
     const yaw = (inp.l ? 1 : 0) - (inp.r ? 1 : 0);

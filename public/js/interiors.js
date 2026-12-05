@@ -18,10 +18,6 @@ function room(W, D, H, opts) {
   walls.position.y = H / 2;
   walls.receiveShadow = true;
   scene.add(walls);
-  // Sockelleiste
-  const base = new THREE.Mesh(new THREE.BoxGeometry(W - 0.02, 0.15, D - 0.02), std(0x333333, { side: THREE.BackSide }));
-  base.position.y = 0.075;
-  scene.add(base);
   // Lichter
   scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.1));
   const lp = opts.lights || [[0, 0]];
