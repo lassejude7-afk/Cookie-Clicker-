@@ -2,7 +2,7 @@
 
 Gib einen Fußballverein ein (z. B. „Leverkusen“, „Schalke“, „BVB“) und sieh sofort die nächsten Spiele, mit Countdown, Form und letzten Ergebnissen. Die Seite färbt sich in den Vereinsfarben.
 
-**Starten:** `index.html` im Browser öffnen. Mehr braucht es nicht.
+**Starten:** `Fussball-Day/index.html` im Browser öffnen. Mehr braucht es nicht.
 
 Die Daten kommen von [OpenLigaDB](https://www.openligadb.de) (1. & 2. Bundesliga, 3. Liga, DFB-Pokal).
 
