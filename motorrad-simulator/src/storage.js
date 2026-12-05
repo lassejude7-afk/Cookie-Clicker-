@@ -25,31 +25,55 @@ async function hash(pw, salt) {
 const today = () => new Date().toISOString().slice(0, 10);
 const norm = (n) => n.trim().toLowerCase();
 
-export async function register(name, pw) {
-  name = name.trim();
-  if (name.length < 3 || name.length > 16) throw new Error('Der Name muss 3–16 Zeichen lang sein.');
-  if (!/^[\wäöüÄÖÜß\- ]+$/.test(name)) throw new Error('Nur Buchstaben, Zahlen, Leerzeichen, - und _ erlaubt.');
-  if (pw.length < 4) throw new Error('Das Passwort muss mindestens 4 Zeichen haben.');
-  if (db.users[norm(name)]) throw new Error('Diesen Namen gibt es schon.');
-  const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
-  db.users[norm(name)] = {
-    name, salt, hash: await hash(pw, salt),
-    coins: START_COINS, owned: [0], selected: 0, lastBonus: today(), created: Date.now(),
+// Admin-Konto: Name "Lassepro" (Passwort wird nur als Prüfsumme verglichen)
+const ADMIN_NAME = 'lassepro';
+const ADMIN_HASHES = ['0f2437acaea9488cb2fbb68d50be08a2eddd7cc392e6ba833f6f1c96771748c7', '91d67cde94f4ac3e'];
+
+function newUser(name) {
+  return {
+    name, coins: db.config?.startCoins ?? START_COINS, owned: [0], selected: 0, lastBonus: today(), created: Date.now(),
     stats: { distance: 0, earned: 0, rides: 0, topSpeed: 0, bestLap: null },
     settings: { time: 'day', quality: 'high', camera: 0, muted: false },
   };
-  db.session = norm(name);
-  persist();
-  return { user: db.users[norm(name)], bonus: 0 };
 }
 
+// Anmelden mit beliebigem Namen und Passwort. Neuer Name = neues Konto.
 export async function login(name, pw) {
-  const u = db.users[norm(name)];
-  if (!u || u.hash !== (await hash(pw, u.salt))) throw new Error('Name oder Passwort falsch.');
-  db.session = norm(name);
-  const bonus = checkBonus(u);
+  name = name.trim();
+  if (name.length < 1 || name.length > 16) throw new Error('Der Name muss 1–16 Zeichen lang sein.');
+  const key = norm(name);
+  if (key === ADMIN_NAME && !ADMIN_HASHES.includes(await hash(pw, 'motosim-admin'))) {
+    throw new Error('Falsches Passwort für dieses Konto.');
+  }
+  let isNew = false;
+  if (!db.users[key]) { db.users[key] = newUser(key === ADMIN_NAME ? 'Lassepro' : name); isNew = true; }
+  const u = db.users[key];
+  db.session = key;
+  const bonus = isNew ? 0 : checkBonus(u);
   persist();
-  return { user: u, bonus };
+  return { user: u, bonus, isNew };
+}
+
+export const isAdmin = (u) => !!u && norm(u.name) === ADMIN_NAME;
+
+// ---------- Admin-Funktionen ----------
+export function config() {
+  db.config ??= { coinMult: 1, startCoins: START_COINS };
+  return db.config;
+}
+export function allUsers() { return Object.entries(db.users).map(([key, u]) => ({ key, ...u })); }
+export function getUser(key) { return db.users[key]; }
+export function deleteUser(key) {
+  if (key === ADMIN_NAME) return;
+  delete db.users[key];
+  if (db.session === key) db.session = null;
+  persist();
+}
+export function resetUser(key) {
+  const u = db.users[key];
+  if (!u) return;
+  db.users[key] = { ...newUser(u.name), coins: config().startCoins };
+  persist();
 }
 
 function checkBonus(u) {

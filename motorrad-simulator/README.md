@@ -6,7 +6,8 @@
 Einfach `index.html` im Browser öffnen (Doppelklick genügt – kein Server nötig).
 
 ## Features
-- **Anmeldung & Registrierung** (Spielstand wird lokal im Browser gespeichert)
+- **Anmeldung** mit beliebigem Namen und Passwort – ein neuer Name legt automatisch ein Konto an (Spielstand wird lokal im Browser gespeichert)
+- **Admin-Panel** für das Konto „Lassepro“: Münzen setzen/geben, alle Motorräder freischalten, Münz-Multiplikator, Startguthaben, Spieler verwalten
 - **Lobby mit 3D-Showroom**: Motorrad drehen (ziehen) und zoomen (Mausrad)
 - **Händler mit 100 Motorrädern** in 12 Klassen: Roller, Naked Bike, Sport, Supersport, Cruiser, Chopper, Enduro, Motocross, Touring, Café Racer, Scrambler, Hyperbike
 - **Münzen verdienen**: Münzen auf der Strecke, Runden, Bestzeiten, Tempo, Wheelies, täglicher Bonus

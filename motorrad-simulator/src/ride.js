@@ -292,7 +292,7 @@ export class Ride {
     const s = this.state, w = this.world;
     // Münzen
     const got = w.updateCoins(dt, this.time, s.x, s.z);
-    if (got) { this.addCoins(got * 10); this.audio?.coin(); this.popup(`+${got * 10} 🪙`); }
+    if (got) { const c = this.addCoins(got * 10); this.audio?.coin(); this.popup(`+${c} 🪙`); }
     // Strecke
     if (s.crashT <= 0) {
       this.distAcc += Math.abs(s.v) * dt;
@@ -300,7 +300,7 @@ export class Ride {
       if (s.v * 3.6 > 150) { this.speedAcc += dt * (s.v * 3.6 > 250 ? 2 : 1); if (this.speedAcc >= 1) { this.speedAcc -= 1; this.addCoins(1); } }
       if (s.pitch > 0.22) {
         this.wheelieTime += dt; this.wheelieAcc += dt;
-        if (this.wheelieAcc >= 1) { this.wheelieAcc -= 1; this.addCoins(3); this.popup('Wheelie! +3 🪙'); }
+        if (this.wheelieAcc >= 1) { this.wheelieAcc -= 1; this.popup(`Wheelie! +${this.addCoins(3)} 🪙`); }
       } else this.wheelieTime = 0;
     }
     // Rundenzeiten
@@ -317,7 +317,7 @@ export class Ride {
           let bonus = 150;
           let msg = `Runde ${this.lap.count}: ${formatTime(t)}`;
           if (t < this.lap.best) { this.lap.best = t; bonus += 250; msg += ' – Bestzeit!'; this.cb.onBestLap?.(t); }
-          this.addCoins(bonus);
+          bonus = this.addCoins(bonus);
           this.toast(`🏁 ${msg}  +${bonus} 🪙`, 3500);
         }
         this.lap.start = this.time; this.lap.cps.clear();
@@ -327,8 +327,10 @@ export class Ride {
   }
 
   addCoins(n) {
+    n = Math.round(n * (this.settings.coinMult || 1));
     this.earned += n;
     this.cb.onCoins?.(n);
+    return n;
   }
 
   // ---------- Kamera ----------

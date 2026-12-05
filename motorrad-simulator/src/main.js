@@ -48,30 +48,15 @@ function updateCoins() {
 }
 
 // ---------- Anmeldung ----------
-let loginMode = 'login';
-document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
-  loginMode = t.dataset.mode;
-  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === t));
-  $('pass2-wrap').classList.toggle('hidden', loginMode !== 'register');
-  $('login-submit').textContent = loginMode === 'login' ? 'Anmelden' : 'Konto erstellen';
-  $('login-pass').autocomplete = loginMode === 'login' ? 'current-password' : 'new-password';
-  $('login-error').textContent = '';
-}));
-
 $('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = $('login-name').value, pw = $('login-pass').value;
   $('login-error').textContent = '';
   try {
-    let res;
-    if (loginMode === 'register') {
-      if (pw !== $('login-pass2').value) throw new Error('Die Passwörter stimmen nicht überein.');
-      res = await Store.register(name, pw);
-      toast(`Willkommen, ${res.user.name}! Du hast 1.500 🪙 Startguthaben.`, 3500);
-    } else {
-      res = await Store.login(name, pw);
-      toast(res.bonus ? `Willkommen zurück! Tagesbonus: +${res.bonus} 🪙` : `Willkommen zurück, ${res.user.name}!`, 3000);
-    }
+    const res = await Store.login(name, pw);
+    if (Store.isAdmin(res.user)) toast(`Willkommen, ${res.user.name}! Admin-Panel ist freigeschaltet. 🛠️`, 3500);
+    else if (res.isNew) toast(`Willkommen, ${res.user.name}! Du hast ${formatCoins(res.user.coins)} 🪙 Startguthaben.`, 3500);
+    else toast(res.bonus ? `Willkommen zurück! Tagesbonus: +${res.bonus} 🪙` : `Willkommen zurück, ${res.user.name}!`, 3000);
     enterLobby(res.user);
   } catch (err) {
     $('login-error').textContent = err.message;
@@ -83,7 +68,7 @@ function showLogin() {
   user = null;
   show('lobby', false); show('hud', false);
   show('login');
-  $('login-pass').value = ''; $('login-pass2').value = '';
+  $('login-pass').value = '';
   const names = Store.knownNames();
   if (names.length && !$('login-name').value) $('login-name').value = names[names.length - 1];
   showroom.setBike(BIKES[Math.floor(Math.random() * BIKES.length)]);
@@ -98,6 +83,7 @@ function enterLobby(u) {
   show('login', false); show('hud', false);
   show('lobby');
   $('lobby-name').textContent = user.name;
+  $('admin-btn').classList.toggle('hidden', !Store.isAdmin(user));
   updateCoins();
   previewId = user.selected;
   showroom.setBike(BIKES[previewId]);
@@ -275,6 +261,58 @@ function renderStats() {
     </div>`;
 }
 
+// ---------- Admin-Panel ----------
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let deleteArmed = null;
+
+function adminRefresh() {
+  const cfg = Store.config();
+  $('admin-coins').value = Math.floor(user.coins);
+  $('admin-mult').value = String(cfg.coinMult);
+  $('admin-start').value = cfg.startCoins;
+  const list = Store.allUsers().sort((a, b) => b.coins - a.coins);
+  $('admin-count').textContent = `(${list.length} auf diesem Gerät)`;
+  $('admin-users').innerHTML = list.map((u) => `<tr>
+      <td>${esc(u.name)}${Store.isAdmin(u) ? '<span class="tag">ADMIN</span>' : ''}</td>
+      <td class="num">${formatCoins(u.coins)}</td>
+      <td class="num">${u.owned.length}</td>
+      <td class="num">${(u.stats.distance / 1000).toFixed(1)} km</td>
+      <td class="act">
+        <button class="btn" data-ukey="${esc(u.key)}" data-act="give">+10.000</button>
+        <button class="btn" data-ukey="${esc(u.key)}" data-act="reset">Reset</button>
+        ${Store.isAdmin(u) ? '' : `<button class="btn danger ${deleteArmed === u.key ? 'sure' : ''}" data-ukey="${esc(u.key)}" data-act="del">${deleteArmed === u.key ? 'Wirklich?' : 'Löschen'}</button>`}
+      </td></tr>`).join('');
+}
+function adminChanged() { Store.save(); updateCoins(); renderDetail(); if (view === 'stats') renderStats(); else renderGrid(); adminRefresh(); }
+
+$('admin-btn').addEventListener('click', () => { if (!Store.isAdmin(user)) return; deleteArmed = null; adminRefresh(); show('admin'); });
+$('admin-close').addEventListener('click', () => show('admin', false));
+$('admin').addEventListener('click', (e) => { if (e.target.id === 'admin') show('admin', false); });
+$('admin-setcoins').addEventListener('click', () => {
+  const v = Math.max(0, Math.floor(+$('admin-coins').value || 0));
+  user.coins = v; adminChanged(); toast(`Münzen auf ${formatCoins(v)} gesetzt`);
+});
+document.querySelectorAll('#admin [data-add]').forEach((b) => b.addEventListener('click', () => {
+  user.coins += +b.dataset.add; adminChanged(); toast(`+${formatCoins(+b.dataset.add)} 🪙`);
+}));
+$('admin-unlock').addEventListener('click', () => { user.owned = BIKES.map((b) => b.id); adminChanged(); toast('Alle 100 Motorräder freigeschaltet 🏍️'); });
+$('admin-lock').addEventListener('click', () => { user.owned = [0]; user.selected = 0; previewId = 0; showroom.setBike(BIKES[0]); adminChanged(); toast('Garage zurückgesetzt'); });
+$('admin-mult').addEventListener('change', () => { Store.config().coinMult = +$('admin-mult').value; Store.save(); toast(`Münz-Multiplikator: ${$('admin-mult').value}×`); });
+$('admin-start').addEventListener('change', () => { Store.config().startCoins = Math.max(0, Math.floor(+$('admin-start').value || 0)); Store.save(); toast('Startguthaben gespeichert'); });
+$('admin-users').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const key = b.dataset.ukey, act = b.dataset.act;
+  const u = Store.getUser(key); if (!u) return;
+  if (act === 'give') { u.coins += 10000; toast(`${u.name}: +10.000 🪙`); }
+  else if (act === 'reset') { Store.resetUser(key); if (u === user) { user = Store.getUser(key); previewId = 0; showroom.setBike(BIKES[0]); } toast(`${u.name} zurückgesetzt`); }
+  else if (act === 'del') {
+    if (deleteArmed !== key) { deleteArmed = key; adminRefresh(); return; }
+    Store.deleteUser(key); toast(`${u.name} gelöscht`);
+  }
+  deleteArmed = null;
+  adminChanged();
+});
+
 // ---------- Fahren ----------
 $('go').addEventListener('click', startRide);
 
@@ -292,7 +330,7 @@ function startRide() {
     const spec = BIKES[user.selected];
     applyQuality(user.settings.quality);
     showroom.active = false;
-    ride = new Ride(renderer, spec, { ...user.settings, bestLap: user.stats.bestLap ?? Infinity }, {
+    ride = new Ride(renderer, spec, { ...user.settings, coinMult: Store.config().coinMult, bestLap: user.stats.bestLap ?? Infinity }, {
       onCoins: (n) => { user.coins += n; user.stats.earned += n; saveSoon(); },
       onBestLap: (t) => { if (!user.stats.bestLap || t < user.stats.bestLap) user.stats.bestLap = t; saveSoon(); },
       onSetting: (k, v) => { user.settings[k] = v; saveSoon(); },
